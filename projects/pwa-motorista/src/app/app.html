@@ -49,23 +49,42 @@
       </div>
     </section>
 
+    <section class="panel panel-error" *ngIf="presenceError() as message" role="alert">
+      {{ message }}
+    </section>
+
     <section class="panel vehicle-selection" *ngIf="!loading() && !selectedVehicle()">
       <h2>Escolha o veículo</h2>
       <p class="subtitle">Selecione o veículo que você vai utilizar antes de continuar.</p>
 
-      <p *ngIf="vehiclesLoading()" role="status">Carregando veículos disponíveis...</p>
+      <p *ngIf="vehiclesLoading()" role="status">Carregando veículos cadastrados...</p>
       <p class="panel-error" *ngIf="vehiclesError() as message" role="alert">{{ message }}</p>
+      <p class="checklist-status" *ngIf="checklistStatus()" role="status">{{ checklistStatus() }}</p>
       <p *ngIf="!vehiclesLoading() && vehicles().length === 0 && !vehiclesError()">
-        Nenhum veículo ativo e em operação disponível. Solicite apoio à administração.
+        Nenhum veículo cadastrado.
       </p>
 
       <ng-container *ngIf="!vehiclesLoading() && vehicles().length > 0">
+        <h3>Veículos cadastrados e situação</h3>
+        <ul class="vehicle-status-list">
+          <li *ngFor="let vehicle of vehicles()">
+            <span>
+              {{ vehicle.plate }}<ng-container *ngIf="vehicle.prefix"> · {{ vehicle.prefix }}</ng-container>
+              — {{ vehicle.model }}
+            </span>
+            <strong [class.unavailable]="!vehicle.available">
+              {{ vehicleAvailabilityLabel(vehicle) }}
+            </strong>
+          </li>
+        </ul>
+
         <label for="driver-vehicle">Veículo</label>
+        <p class="subtitle">Os veículos em uso ou fora de operação aparecem identificados, mas não podem ser selecionados.</p>
         <select id="driver-vehicle" name="vehicleId" [(ngModel)]="selectedVehicleId" required>
           <option [ngValue]="null" disabled>Selecione um veículo</option>
-          <option *ngFor="let vehicle of vehicles()" [ngValue]="vehicle.id">
+          <option *ngFor="let vehicle of vehicles()" [ngValue]="vehicle.id" [disabled]="!vehicle.available">
             {{ vehicle.plate }}<ng-container *ngIf="vehicle.prefix"> · {{ vehicle.prefix }}</ng-container>
-            — {{ vehicle.model }}
+            — {{ vehicle.model }} ({{ vehicleAvailabilityLabel(vehicle) }})
           </option>
         </select>
         <button
@@ -77,6 +96,15 @@
           Continuar com este veículo
         </button>
       </ng-container>
+
+      <button
+        class="secondary-button"
+        type="button"
+        (click)="loadVehicles()"
+        [disabled]="vehiclesLoading()"
+      >
+        Atualizar disponibilidade
+      </button>
 
       <button
         class="secondary-button"
@@ -92,7 +120,7 @@
     <ng-container *ngIf="selectedVehicle() as vehicle">
       <section class="panel selected-vehicle">
         <div>
-          <p class="eyebrow">veículo selecionado</p>
+          <p class="eyebrow">veículo reservado para você</p>
           <h2>{{ vehicle.plate }}<ng-container *ngIf="vehicle.prefix"> · {{ vehicle.prefix }}</ng-container></h2>
           <p>{{ vehicle.model }} · Capacidade: {{ vehicle.capacity }}</p>
           <p>{{ vehicle.accessible ? 'Acessível' : 'Não acessível' }}</p>

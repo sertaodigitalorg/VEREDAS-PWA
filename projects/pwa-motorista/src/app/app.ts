@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, OnInit, QueryList, ViewChildren, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { getHubAppUrl, ResolvedRoleContext, resolveRoleContext } from 'pwa-shell';
 import {
@@ -9,6 +9,7 @@ import {
   type DriverIdentity,
   type DriverOpenChecklist,
   type DriverVehicle,
+  type DriverVehicleOption,
 } from './driver-auth.service';
 
 type ChecklistPhotoState = Record<ChecklistPhotoKey, File | null>;
@@ -28,14 +29,14 @@ const EMPTY_CHECKLIST_PHOTOS: ChecklistPhotoState = {
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
-export class App implements OnInit {
+export class App implements OnDestroy, OnInit {
   @ViewChildren('checklistPhotoInput')
   private checklistPhotoInputs?: QueryList<ElementRef<HTMLInputElement>>;
 
   protected readonly title = 'PWA Motorista';
   protected readonly hubUrl = getHubAppUrl();
   protected readonly driver = signal<DriverIdentity | null>(null);
-  protected readonly vehicles = signal<DriverVehicle[]>([]);
+  protected readonly vehicles = signal<DriverVehicleOption[]>([]);
   protected readonly selectedVehicle = signal<DriverVehicle | null>(null);
   protected readonly openChecklist = signal<DriverOpenChecklist | null>(null);
   protected readonly context = signal<ResolvedRoleContext | null>(null);
@@ -45,6 +46,7 @@ export class App implements OnInit {
   protected readonly checklistReady = signal(false);
   protected readonly checklistSubmitting = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly presenceError = signal<string | null>(null);
   protected readonly vehiclesError = signal<string | null>(null);
   protected readonly checklistError = signal<string | null>(null);
   protected readonly checklistStatus = signal<string | null>(null);
@@ -62,6 +64,8 @@ export class App implements OnInit {
   protected password = '';
   protected selectedVehicleId: number | null = null;
   protected odometerKm: number | null = null;
+  private presenceHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private presenceHeartbeatRunning = false;
 
   constructor(private readonly auth: DriverAuthService) {}
 
@@ -70,6 +74,7 @@ export class App implements OnInit {
       const driver = await this.auth.restoreSession();
       if (driver) {
         this.driver.set(driver);
+        this.startPresenceHeartbeat();
         await this.loadVehicles();
         await this.restoreCurrentVehicle(driver);
       }
@@ -80,6 +85,10 @@ export class App implements OnInit {
     }
   }
 
+  ngOnDestroy(): void {
+    this.stopPresenceHeartbeat();
+  }
+
   protected async login(): Promise<void> {
     this.error.set(null);
     this.loading.set(true);
@@ -87,6 +96,7 @@ export class App implements OnInit {
     try {
       const driver = await this.auth.login(this.identifier, this.password);
       this.driver.set(driver);
+      this.startPresenceHeartbeat();
       this.password = '';
       await this.loadVehicles();
       await this.restoreCurrentVehicle(driver);
@@ -103,6 +113,7 @@ export class App implements OnInit {
   }
 
   protected async logout(): Promise<void> {
+    this.stopPresenceHeartbeat();
     this.loading.set(true);
     this.error.set(null);
 
@@ -112,6 +123,7 @@ export class App implements OnInit {
       this.error.set(this.errorMessage(error, 'Nao foi possivel encerrar a sessao no Core.'));
     } finally {
       this.driver.set(null);
+      this.presenceError.set(null);
       this.vehicles.set([]);
       this.selectedVehicle.set(null);
       this.selectedVehicleId = null;
@@ -147,13 +159,23 @@ export class App implements OnInit {
       this.vehiclesError.set('Selecione um veiculo para continuar.');
       return;
     }
+    if (!vehicle.available) {
+      this.vehiclesError.set('Este veiculo esta indisponivel. Atualize a lista e escolha outro.');
+      this.selectedVehicleId = null;
+      return;
+    }
 
     this.vehiclesError.set(null);
     try {
       await this.auth.assignVehicle(vehicle.id);
       this.selectedVehicle.set(vehicle);
+      this.checklistStatus.set(null);
     } catch (error) {
-      this.vehiclesError.set(this.errorMessage(error, 'Nao foi possivel registrar o veiculo utilizado.'));
+      const message = this.errorMessage(error, 'Nao foi possivel registrar o veiculo utilizado.');
+      this.selectedVehicleId = null;
+      await this.loadVehicles();
+      const refreshError = this.vehiclesError();
+      this.vehiclesError.set(refreshError ? `${message} ${refreshError}` : message);
       return;
     }
     await this.loadCurrentChecklist();
@@ -180,6 +202,18 @@ export class App implements OnInit {
     this.odometerKm = null;
     this.context.set(null);
     this.contextError.set(null);
+    await this.loadVehicles();
+  }
+
+  protected vehicleAvailabilityLabel(vehicle: DriverVehicleOption): string {
+    if (!vehicle.active) {
+      return 'Inativo';
+    }
+    if ('Ativo' !== vehicle.operationalStatus) {
+      return vehicle.operationalStatus;
+    }
+
+    return vehicle.available ? 'Disponível' : 'Em uso';
   }
 
   protected onChecklistPhotoSelected(key: ChecklistPhotoKey, event: Event): void {
@@ -237,7 +271,12 @@ export class App implements OnInit {
       if (this.openChecklist()) {
         await this.auth.submitReturnChecklist(this.odometerKm, photos);
         this.openChecklist.set(null);
-        this.checklistStatus.set('Checklist de retorno registrado. O proximo uso exige um novo checklist de saida.');
+        this.selectedVehicle.set(null);
+        this.selectedVehicleId = null;
+        this.checklistReady.set(false);
+        this.context.set(null);
+        this.checklistStatus.set('Checklist de retorno registrado. O veiculo esta disponivel para outro motorista; escolha um veiculo para o proximo uso.');
+        await this.loadVehicles();
       } else {
         const checklist = await this.auth.createDepartureChecklist(this.odometerKm, photos);
         this.openChecklist.set(checklist);
@@ -330,6 +369,43 @@ export class App implements OnInit {
       this.context.set(await resolveRoleContext('motorista'));
     } catch {
       this.contextError.set('Login realizado, mas nao foi possivel carregar o contexto operacional.');
+    }
+  }
+
+  private startPresenceHeartbeat(): void {
+    this.stopPresenceHeartbeat();
+    this.presenceError.set(null);
+    this.presenceHeartbeatTimer = setInterval(() => {
+      if (!this.driver() || this.presenceHeartbeatRunning) {
+        return;
+      }
+
+      this.presenceHeartbeatRunning = true;
+      this.auth.restoreSession()
+        .then(async (driver) => {
+          if (!driver) {
+            await this.logout();
+            this.error.set('Sua sessao expirou. Entre novamente.');
+            return;
+          }
+
+          this.presenceError.set(null);
+        })
+        .catch((error: unknown) => {
+          this.presenceError.set(
+            this.errorMessage(error, 'Nao foi possivel atualizar sua presenca online.'),
+          );
+        })
+        .finally(() => {
+          this.presenceHeartbeatRunning = false;
+        });
+    }, 30_000);
+  }
+
+  private stopPresenceHeartbeat(): void {
+    if (null !== this.presenceHeartbeatTimer) {
+      clearInterval(this.presenceHeartbeatTimer);
+      this.presenceHeartbeatTimer = null;
     }
   }
 

@@ -122,6 +122,17 @@
 
     <section class="panel panel-success" *ngIf="driverSuccess() as message" role="status">{{ message }}</section>
 
+    <section class="registration-summary" aria-label="Totais cadastrados" *ngIf="!dataLoading() && !dataError()">
+      <article>
+        <span>Motoristas cadastrados</span>
+        <strong>{{ drivers().length }}</strong>
+      </article>
+      <article>
+        <span>Veículos cadastrados</span>
+        <strong>{{ vehicles().length }}</strong>
+      </article>
+    </section>
+
     <nav class="section-tabs" aria-label="Seções da área do supervisor">
       <button
         class="tab-button"
@@ -163,6 +174,7 @@
           </button>
         </div>
 
+        <p class="panel-error" *ngIf="presenceError() as message" role="alert">{{ message }}</p>
         <div class="record-list" *ngIf="drivers().length > 0; else noDrivers">
           <article class="record-card" *ngFor="let item of drivers()">
             <div>
@@ -174,7 +186,9 @@
               </small>
               <small *ngIf="!item.currentVehicle">Veículo atual: não informado</small>
             </div>
-            <span class="record-status">{{ item.status }}</span>
+            <span class="record-status">
+              {{ item.status }} · {{ item.isOnline ? 'Online' : 'Offline' }}
+            </span>
           </article>
         </div>
         <ng-template #noDrivers>

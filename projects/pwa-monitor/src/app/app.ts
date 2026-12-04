@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ResolvedRoleContext, resolveRoleContext } from 'pwa-shell';
 import {
@@ -18,7 +18,7 @@ import {
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
-export class App implements OnInit {
+export class App implements OnDestroy, OnInit {
   protected readonly title = 'PWA Supervisor';
   protected readonly supervisor = signal<SupervisorIdentity | null>(null);
   protected readonly context = signal<ResolvedRoleContext | null>(null);
@@ -29,10 +29,13 @@ export class App implements OnInit {
   protected readonly driverSuccess = signal<string | null>(null);
   protected readonly vehicleSuccess = signal<string | null>(null);
   protected readonly dataError = signal<string | null>(null);
+  protected readonly presenceError = signal<string | null>(null);
   protected readonly dataLoading = signal(false);
   protected readonly drivers = signal<SupervisorDriver[]>([]);
   protected readonly vehicles = signal<SupervisorVehicle[]>([]);
   protected readonly activeTab = signal<'drivers' | 'vehicles'>('drivers');
+  private presenceRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  private presenceRefreshRunning = false;
   protected view: 'login' | 'register' = 'login';
   protected identifier = '';
   protected password = '';
@@ -79,6 +82,10 @@ export class App implements OnInit {
     }
   }
 
+  ngOnDestroy(): void {
+    this.stopPresenceRefresh();
+  }
+
   protected async register(): Promise<void> {
     this.error.set(null);
     this.success.set(null);
@@ -120,6 +127,7 @@ export class App implements OnInit {
   }
 
   protected async logout(): Promise<void> {
+    this.stopPresenceRefresh();
     this.loading.set(true);
     this.error.set(null);
 
@@ -131,6 +139,7 @@ export class App implements OnInit {
       this.supervisor.set(null);
       this.context.set(null);
       this.drivers.set([]);
+      this.presenceError.set(null);
       this.vehicles.set([]);
       this.activeTab.set('drivers');
       this.loading.set(false);
@@ -206,6 +215,7 @@ export class App implements OnInit {
 
   private async loadSupervisorArea(): Promise<void> {
     await Promise.all([this.loadContext(), this.loadOperationalData()]);
+    this.startPresenceRefresh();
   }
 
   private async loadOperationalData(): Promise<void> {
@@ -232,6 +242,37 @@ export class App implements OnInit {
       this.context.set(await resolveRoleContext('monitor'));
     } catch {
       this.contextError.set('Sessao ativa, mas nao foi possivel carregar o contexto operacional.');
+    }
+  }
+
+  private startPresenceRefresh(): void {
+    this.stopPresenceRefresh();
+    this.presenceRefreshTimer = setInterval(() => {
+      if (!this.supervisor() || this.dataLoading() || this.presenceRefreshRunning) {
+        return;
+      }
+
+      this.presenceRefreshRunning = true;
+      this.supervisorService.listDrivers()
+        .then((drivers) => {
+          this.drivers.set(drivers);
+          this.presenceError.set(null);
+        })
+        .catch((error: unknown) => {
+          this.presenceError.set(
+            this.errorMessage(error, 'Nao foi possivel atualizar a presenca dos motoristas.'),
+          );
+        })
+        .finally(() => {
+          this.presenceRefreshRunning = false;
+        });
+    }, 30_000);
+  }
+
+  private stopPresenceRefresh(): void {
+    if (null !== this.presenceRefreshTimer) {
+      clearInterval(this.presenceRefreshTimer);
+      this.presenceRefreshTimer = null;
     }
   }
 

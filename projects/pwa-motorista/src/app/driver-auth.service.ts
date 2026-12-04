@@ -24,6 +24,12 @@ export interface DriverVehicle {
   accessible: boolean;
 }
 
+export interface DriverVehicleOption extends DriverVehicle {
+  active: boolean;
+  operationalStatus: string;
+  available: boolean;
+}
+
 export interface DriverOpenChecklist {
   id: number;
   vehicleId: number;
@@ -111,7 +117,7 @@ export class DriverAuthService {
     return payload.driver;
   }
 
-  async loadVehicles(): Promise<DriverVehicle[]> {
+  async loadVehicles(): Promise<DriverVehicleOption[]> {
     const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
     if (!token) {
       throw new Error('Sessao do motorista nao encontrada. Entre novamente.');
@@ -128,7 +134,10 @@ export class DriverAuthService {
       );
     }
 
-    if (!Array.isArray(payload.vehicles) || !payload.vehicles.every(this.isDriverVehicle)) {
+    if (
+      !Array.isArray(payload.vehicles) ||
+      !payload.vehicles.every((vehicle) => this.isDriverVehicleOption(vehicle))
+    ) {
       throw new Error('A resposta de veiculos do Core esta incompleta.');
     }
 
@@ -310,6 +319,21 @@ export class DriverAuthService {
       typeof vehicle['model'] === 'string' &&
       typeof vehicle['capacity'] === 'number' &&
       typeof vehicle['accessible'] === 'boolean'
+    );
+  }
+
+  private isDriverVehicleOption(value: unknown): value is DriverVehicleOption {
+    if (typeof value !== 'object' || null === value) {
+      return false;
+    }
+
+    const vehicle = value as Record<string, unknown>;
+
+    return (
+      this.isDriverVehicle(value) &&
+      typeof vehicle['active'] === 'boolean' &&
+      typeof vehicle['operationalStatus'] === 'string' &&
+      typeof vehicle['available'] === 'boolean'
     );
   }
 }

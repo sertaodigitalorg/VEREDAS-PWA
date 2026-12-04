@@ -78,6 +78,32 @@
   border-color: #0f766e;
 }
 
+.vehicle-status-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vehicle-status-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.vehicle-status-list strong {
+  color: #166534;
+}
+
+.vehicle-status-list strong.unavailable {
+  color: #b45309;
+}
+
 .selected-vehicle {
   display: flex;
   align-items: center;

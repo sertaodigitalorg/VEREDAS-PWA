@@ -98,6 +98,33 @@
   gap: 16px;
 }
 
+.registration-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.registration-summary article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, #b45309 25%, #cbd5e1);
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 16px 18px;
+}
+
+.registration-summary span {
+  color: #475569;
+  font-weight: 700;
+}
+
+.registration-summary strong {
+  color: #b45309;
+  font-size: 1.75rem;
+}
+
 .section-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -280,5 +307,9 @@
   .supervisor-hero {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .registration-summary {
+    grid-template-columns: 1fr;
   }
 }

@@ -33,6 +33,7 @@ export interface SupervisorDriver {
   fullName: string;
   username: string;
   status: string;
+  isOnline: boolean;
   currentVehicle: {
     id: number;
     plate: string;
@@ -295,6 +296,7 @@ export class SupervisorService {
       typeof driver['fullName'] === 'string' &&
       typeof driver['username'] === 'string' &&
       typeof driver['status'] === 'string' &&
+      typeof driver['isOnline'] === 'boolean' &&
       (null === driver['currentVehicle'] || (
         typeof driver['currentVehicle'] === 'object' &&
         null !== driver['currentVehicle'] &&
