@@ -1,34 +1,299 @@
 <main class="shell">
-  <section class="hero">
-    <p class="eyebrow">monitor</p>
+  <section class="hero" *ngIf="!supervisor()">
+    <p class="eyebrow">supervisor</p>
     <h1>{{ title }}</h1>
-    <p class="subtitle">Aplicacao Angular independente no repositorio VEREDAS-PWA.</p>
+    <p class="subtitle">Acesso liberado pela central apos aprovacao do cadastro.</p>
   </section>
 
-  <section class="panel" *ngIf="loading()">Resolvendo contexto Edge/Web...</section>
+  <section class="panel" *ngIf="loading()">
+    {{ supervisor() ? 'Carregando sua area...' : 'Verificando sessao...' }}
+  </section>
   <section class="panel panel-error" *ngIf="error() as message">{{ message }}</section>
+  <section class="panel panel-success" *ngIf="success() as message" role="status">{{ message }}</section>
 
-  <ng-container *ngIf="context() as current">
-    <section class="panel source">
-      <span class="badge" [class.edge]="current.source === 'edge'" [class.web]="current.source === 'web'">
-        Origem: {{ current.source === 'edge' ? 'Edge' : 'Web fallback' }}
-      </span>
-      <p>{{ current.status }}</p>
-      <p>{{ current.description }}</p>
-    </section>
+  <form class="panel auth-form" *ngIf="!loading() && !supervisor() && view === 'login'" (ngSubmit)="login()">
+    <h2>Entrar</h2>
+    <label for="supervisor-identifier">Usuario ou e-mail</label>
+    <input
+      id="supervisor-identifier"
+      name="identifier"
+      type="text"
+      autocomplete="username"
+      [(ngModel)]="identifier"
+      required
+    />
 
-    <section class="panel">
-      <h2>Acoes</h2>
-      <div class="actions">
-        <button type="button" *ngFor="let action of current.actions">{{ action }}</button>
+    <label for="supervisor-password">Senha</label>
+    <input
+      id="supervisor-password"
+      name="password"
+      type="password"
+      autocomplete="current-password"
+      [(ngModel)]="password"
+      required
+    />
+
+    <button class="primary-button" type="submit" [disabled]="loading()">Entrar</button>
+    <p class="login-hint">O acesso so funciona depois da aprovacao da central.</p>
+    <button class="text-button" type="button" (click)="showRegistration()">Solicitar cadastro como supervisor</button>
+  </form>
+
+  <form class="panel auth-form" *ngIf="!loading() && !supervisor() && view === 'register'" (ngSubmit)="register()">
+    <h2>Solicitar cadastro</h2>
+    <label for="registration-full-name">Nome completo</label>
+    <input
+      id="registration-full-name"
+      name="fullName"
+      type="text"
+      [(ngModel)]="registration.fullName"
+      minlength="3"
+      maxlength="255"
+      required
+    />
+
+    <label for="registration-cpf">CPF</label>
+    <input
+      id="registration-cpf"
+      name="cpf"
+      type="text"
+      autocomplete="off"
+      [(ngModel)]="registration.cpf"
+      required
+    />
+
+    <label for="registration-phone">Telefone</label>
+    <input
+      id="registration-phone"
+      name="phone"
+      type="tel"
+      autocomplete="tel"
+      [(ngModel)]="registration.phone"
+      maxlength="30"
+      required
+    />
+
+    <label for="registration-email">E-mail</label>
+    <input
+      id="registration-email"
+      name="email"
+      type="email"
+      autocomplete="email"
+      [(ngModel)]="registration.email"
+      maxlength="180"
+      required
+    />
+
+    <label for="registration-username">Nome de usuario</label>
+    <input
+      id="registration-username"
+      name="username"
+      type="text"
+      autocomplete="username"
+      [(ngModel)]="registration.username"
+      minlength="3"
+      maxlength="50"
+      required
+    />
+
+    <label for="registration-password">Senha (minimo 8 caracteres)</label>
+    <input
+      id="registration-password"
+      name="registrationPassword"
+      type="password"
+      autocomplete="new-password"
+      [(ngModel)]="registration.password"
+      minlength="8"
+      required
+    />
+
+    <button class="primary-button" type="submit" [disabled]="loading()">Enviar para aprovacao</button>
+    <button class="text-button" type="button" (click)="showLogin()">Voltar para entrar</button>
+  </form>
+
+  <ng-container *ngIf="supervisor() as currentSupervisor">
+    <section class="hero supervisor-hero">
+      <div>
+        <p class="eyebrow">area do supervisor</p>
+        <h1>Ola, {{ currentSupervisor.fullName }}</h1>
+        <p class="subtitle">Usuario: {{ currentSupervisor.username }}</p>
       </div>
+      <button class="secondary-button" type="button" (click)="logout()">Sair</button>
     </section>
 
-    <section class="panel">
-      <h2>Capacidades</h2>
-      <div class="chips">
-        <span *ngFor="let capability of current.capabilities">{{ capability }}</span>
-      </div>
+    <section class="panel panel-success" *ngIf="driverSuccess() as message" role="status">{{ message }}</section>
+
+    <section class="registration-summary" aria-label="Totais cadastrados" *ngIf="!dataLoading() && !dataError()">
+      <article>
+        <span>Motoristas cadastrados</span>
+        <strong>{{ drivers().length }}</strong>
+      </article>
+      <article>
+        <span>Veículos cadastrados</span>
+        <strong>{{ vehicles().length }}</strong>
+      </article>
     </section>
+
+    <nav class="section-tabs" aria-label="Seções da área do supervisor">
+      <button
+        class="tab-button"
+        [class.selected]="activeTab() === 'drivers'"
+        [attr.aria-pressed]="activeTab() === 'drivers'"
+        type="button"
+        (click)="showTab('drivers')"
+      >
+        Motoristas <span class="tab-count">{{ drivers().length }}</span>
+      </button>
+      <button
+        class="tab-button"
+        [class.selected]="activeTab() === 'vehicles'"
+        [attr.aria-pressed]="activeTab() === 'vehicles'"
+        type="button"
+        (click)="showTab('vehicles')"
+      >
+        Veículos <span class="tab-count">{{ vehicles().length }}</span>
+      </button>
+    </nav>
+
+    <section class="panel panel-error" *ngIf="dataError() as message" role="alert">
+      <p>{{ message }}</p>
+      <button class="secondary-button" type="button" (click)="reloadOperationalData()" [disabled]="dataLoading()">
+        Tentar novamente
+      </button>
+    </section>
+    <section class="panel" *ngIf="dataLoading()" role="status">Carregando motoristas e veículos...</section>
+
+    <ng-container *ngIf="activeTab() === 'drivers'">
+      <section class="panel data-panel">
+        <div class="panel-heading">
+          <div>
+            <h2>Motoristas</h2>
+            <p>{{ drivers().length }} motorista(s) registrado(s)</p>
+          </div>
+          <button class="secondary-button" type="button" (click)="reloadOperationalData()" [disabled]="dataLoading()">
+            Atualizar
+          </button>
+        </div>
+
+        <p class="panel-error" *ngIf="presenceError() as message" role="alert">{{ message }}</p>
+        <div class="record-list" *ngIf="drivers().length > 0; else noDrivers">
+          <article class="record-card" *ngFor="let item of drivers()">
+            <div>
+              <strong>{{ item.fullName }}</strong>
+              <small>Usuário: {{ item.username }}</small>
+              <small *ngIf="item.currentVehicle">
+                Veículo atual: {{ item.currentVehicle.plate }}<ng-container *ngIf="item.currentVehicle.prefix"> · {{ item.currentVehicle.prefix }}</ng-container>
+                — {{ item.currentVehicle.model }}
+              </small>
+              <small *ngIf="!item.currentVehicle">Veículo atual: não informado</small>
+            </div>
+            <span class="record-status">
+              {{ item.status }} · {{ item.isOnline ? 'Online' : 'Offline' }}
+            </span>
+          </article>
+        </div>
+        <ng-template #noDrivers>
+          <p class="empty-state">Nenhum motorista registrado.</p>
+        </ng-template>
+      </section>
+
+      <form class="panel auth-form" (ngSubmit)="createDriver()">
+        <h2>Cadastrar motorista</h2>
+        <label for="driver-full-name">Nome completo</label>
+        <input id="driver-full-name" name="driverFullName" type="text" [(ngModel)]="driver.fullName" maxlength="255" required />
+
+        <label for="driver-cpf">CPF</label>
+        <input id="driver-cpf" name="driverCpf" type="text" [(ngModel)]="driver.cpf" required />
+
+        <label for="driver-cnh">CNH</label>
+        <input id="driver-cnh" name="driverCnh" type="text" [(ngModel)]="driver.cnh" maxlength="30" required />
+
+        <label for="driver-cnh-expiry">Validade da CNH</label>
+        <input id="driver-cnh-expiry" name="driverCnhExpiry" type="date" [(ngModel)]="driver.cnhExpiryDate" required />
+
+        <label for="driver-operator">Operador (opcional)</label>
+        <input id="driver-operator" name="driverOperator" type="text" [(ngModel)]="driver.operator" maxlength="255" />
+
+        <label for="driver-username">Nome de usuario do motorista</label>
+        <input id="driver-username" name="driverUsername" type="text" [(ngModel)]="driver.username" maxlength="80" required />
+
+        <label for="driver-password">Senha do motorista (minimo 8 caracteres)</label>
+        <input id="driver-password" name="driverPassword" type="password" [(ngModel)]="driver.password" minlength="8" autocomplete="new-password" required />
+
+        <button class="primary-button" type="submit" [disabled]="loading()">Cadastrar motorista</button>
+      </form>
+    </ng-container>
+
+    <ng-container *ngIf="activeTab() === 'vehicles'">
+      <section class="panel data-panel">
+        <div class="panel-heading">
+          <div>
+            <h2>Veículos</h2>
+            <p>{{ vehicles().length }} veículo(s) registrado(s)</p>
+          </div>
+          <button class="secondary-button" type="button" (click)="reloadOperationalData()" [disabled]="dataLoading()">
+            Atualizar
+          </button>
+        </div>
+
+        <div class="record-list" *ngIf="vehicles().length > 0; else noVehicles">
+          <article class="record-card" *ngFor="let item of vehicles()">
+            <div>
+              <strong>{{ item.prefix ? item.prefix + ' · ' : '' }}{{ item.plate }}</strong>
+              <small>
+                {{ item.model }} · {{ item.capacity }} lugares
+                <span *ngIf="item.accessible">· Acessível</span>
+              </small>
+            </div>
+            <span class="record-status">{{ item.operationalStatus }}</span>
+          </article>
+        </div>
+        <ng-template #noVehicles>
+          <p class="empty-state">Nenhum veículo registrado.</p>
+        </ng-template>
+      </section>
+
+      <section class="panel panel-success" *ngIf="vehicleSuccess() as message" role="status">{{ message }}</section>
+
+      <form class="panel auth-form" (ngSubmit)="createVehicle()">
+        <h2>Cadastrar veículo</h2>
+        <label for="vehicle-plate">Placa</label>
+        <input id="vehicle-plate" name="vehiclePlate" type="text" [(ngModel)]="vehicle.plate" maxlength="20" required />
+
+        <label for="vehicle-prefix">Prefixo (opcional)</label>
+        <input id="vehicle-prefix" name="vehiclePrefix" type="text" [(ngModel)]="vehicle.prefix" maxlength="40" />
+
+        <label for="vehicle-model">Modelo</label>
+        <input id="vehicle-model" name="vehicleModel" type="text" [(ngModel)]="vehicle.model" maxlength="120" required />
+
+        <label for="vehicle-capacity">Capacidade</label>
+        <input id="vehicle-capacity" name="vehicleCapacity" type="number" [(ngModel)]="vehicle.capacity" min="1" max="999" required />
+
+        <label for="vehicle-accessible">
+          <input id="vehicle-accessible" name="vehicleAccessible" type="checkbox" [(ngModel)]="vehicle.accessible" />
+          Veículo acessível
+        </label>
+
+        <label for="vehicle-status">Status operacional</label>
+        <select id="vehicle-status" name="vehicleStatus" [(ngModel)]="vehicle.operationalStatus" required>
+          <option>Ativo</option>
+          <option>Em manutencao</option>
+          <option>Inativo</option>
+          <option>Fora de operacao</option>
+        </select>
+
+        <button class="primary-button" type="submit" [disabled]="loading()">Cadastrar veículo</button>
+      </form>
+    </ng-container>
+
+    <section class="panel panel-error" *ngIf="contextError() as message" role="status">{{ message }}</section>
+    <ng-container *ngIf="context() as current">
+      <section class="panel source">
+        <span class="badge" [class.edge]="current.source === 'edge'" [class.web]="current.source === 'web'">
+          Origem: {{ current.source === 'edge' ? 'Edge' : 'Web fallback' }}
+        </span>
+        <p>{{ current.status }}</p>
+        <p>{{ current.description }}</p>
+      </section>
+    </ng-container>
   </ng-container>
 </main>

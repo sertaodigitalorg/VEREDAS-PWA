@@ -98,7 +98,7 @@ export async function fetchHubStatus(endpoints?: Partial<ResolverEndpoints>): Pr
       },
       {
         role: 'monitor',
-        title: 'PWA Monitor',
+        title: 'PWA Supervisor',
         description: 'Supervisao de bordo com fallback web no Core.',
         webContext: `${cfg.webRoleContextBaseUrl}/monitor`,
         edgeContext: cfg.edgeContextUrl,
@@ -137,7 +137,7 @@ export async function resolveRoleContext(
       return {
         role,
         source: 'edge',
-        title: role === 'aluno' ? 'Portal Aluno' : `PWA ${role.charAt(0).toUpperCase()}${role.slice(1)}`,
+        title: getRoleLabel(role),
         description: 'Contexto resolvido no Edge local com prioridade operacional.',
         status: edgePayload.edgeId
           ? `Edge ${edgePayload.edgeId} ativo em modo ${edgePayload.sync?.mode ?? 'unknown'}.`
@@ -167,9 +167,17 @@ export function getRoleAppUrl(role: PwaRole): string {
   return `http://localhost:${ROLE_PORT_MAP[role]}`;
 }
 
+export function getHubAppUrl(): string {
+  return 'http://localhost:4400';
+}
+
 export function getRoleLabel(role: PwaRole): string {
   if (role === 'aluno') {
     return 'Portal Aluno';
+  }
+
+  if (role === 'monitor') {
+    return 'PWA Supervisor';
   }
 
   return `PWA ${role.charAt(0).toUpperCase()}${role.slice(1)}`;

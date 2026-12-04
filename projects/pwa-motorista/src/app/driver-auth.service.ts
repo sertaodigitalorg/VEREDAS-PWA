@@ -1,0 +1,339 @@
+import { Injectable } from '@angular/core';
+
+const DRIVER_API_URL = 'http://localhost:8000/api/v1/driver';
+const DRIVER_AUTH_URL = `${DRIVER_API_URL}/auth`;
+const TOKEN_STORAGE_KEY = 'veredas-motorista-token';
+
+export type ChecklistPhotoKey = 'trunk' | 'hood' | 'rightSide' | 'leftSide' | 'front' | 'odometer';
+
+export type ChecklistPhotoFiles = Record<ChecklistPhotoKey, File>;
+
+export interface DriverIdentity {
+  id: number;
+  fullName: string;
+  username: string;
+  currentVehicle: DriverVehicle | null;
+}
+
+export interface DriverVehicle {
+  id: number;
+  plate: string;
+  prefix: string | null;
+  model: string;
+  capacity: number;
+  accessible: boolean;
+}
+
+export interface DriverVehicleOption extends DriverVehicle {
+  active: boolean;
+  operationalStatus: string;
+  available: boolean;
+}
+
+export interface DriverOpenChecklist {
+  id: number;
+  vehicleId: number;
+  vehiclePlate: string;
+  departureOdometerKm: number;
+  departureAt: string;
+}
+
+interface LoginResponse {
+  accessToken?: unknown;
+  expiresAt?: unknown;
+  driver?: unknown;
+  message?: unknown;
+}
+
+interface VehicleListResponse {
+  vehicles?: unknown;
+  message?: unknown;
+}
+
+interface VehicleAssignmentResponse {
+  vehicle?: unknown;
+  message?: unknown;
+}
+
+interface ChecklistResponse {
+  checklist?: unknown;
+  message?: unknown;
+}
+
+@Injectable({ providedIn: 'root' })
+export class DriverAuthService {
+  async login(identifier: string, password: string): Promise<DriverIdentity> {
+    const response = await fetch(`${DRIVER_AUTH_URL}/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, password }),
+    });
+    const payload = (await response.json()) as LoginResponse;
+
+    if (!response.ok) {
+      throw new Error(
+        typeof payload.message === 'string' ? payload.message : 'Nao foi possivel autenticar.',
+      );
+    }
+
+    if (
+      typeof payload.accessToken !== 'string' ||
+      typeof payload.expiresAt !== 'string' ||
+      !this.isDriverIdentity(payload.driver)
+    ) {
+      throw new Error('A resposta de autenticacao do Core esta incompleta.');
+    }
+
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, payload.accessToken);
+    return payload.driver;
+  }
+
+  async restoreSession(): Promise<DriverIdentity | null> {
+    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!token) {
+      return null;
+    }
+
+    const response = await fetch(`${DRIVER_AUTH_URL}/session`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    if (response.status === 401) {
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      return null;
+    }
+
+    const payload = (await response.json()) as LoginResponse;
+    if (!response.ok) {
+      throw new Error(
+        typeof payload.message === 'string' ? payload.message : 'Nao foi possivel validar a sessao.',
+      );
+    }
+
+    if (!this.isDriverIdentity(payload.driver)) {
+      throw new Error('A resposta da sessao do Core esta incompleta.');
+    }
+
+    return payload.driver;
+  }
+
+  async loadVehicles(): Promise<DriverVehicleOption[]> {
+    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!token) {
+      throw new Error('Sessao do motorista nao encontrada. Entre novamente.');
+    }
+
+    const response = await fetch(`${DRIVER_AUTH_URL}/vehicles`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const payload = (await response.json()) as VehicleListResponse;
+
+    if (!response.ok) {
+      throw new Error(
+        typeof payload.message === 'string' ? payload.message : 'Nao foi possivel carregar os veiculos.',
+      );
+    }
+
+    if (
+      !Array.isArray(payload.vehicles) ||
+      !payload.vehicles.every((vehicle) => this.isDriverVehicleOption(vehicle))
+    ) {
+      throw new Error('A resposta de veiculos do Core esta incompleta.');
+    }
+
+    return payload.vehicles;
+  }
+
+  async assignVehicle(vehicleId: number | null): Promise<DriverVehicle | null> {
+    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!token) {
+      throw new Error('Sessao do motorista nao encontrada. Entre novamente.');
+    }
+
+    const response = await fetch(`${DRIVER_AUTH_URL}/vehicle`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ vehicleId }),
+    });
+    const payload = (await response.json()) as VehicleAssignmentResponse;
+
+    if (!response.ok) {
+      throw new Error(
+        typeof payload.message === 'string'
+          ? payload.message
+          : 'Nao foi possivel registrar o veiculo utilizado.',
+      );
+    }
+
+    if (!this.isDriverVehicle(payload.vehicle)) {
+      if (null === payload.vehicle) {
+        return null;
+      }
+      throw new Error('A resposta de associacao do veiculo esta incompleta.');
+    }
+
+    return payload.vehicle;
+  }
+
+  async loadCurrentChecklist(): Promise<DriverOpenChecklist | null> {
+    const response = await fetch(`${DRIVER_API_URL}/checklists/current`, {
+      headers: { Authorization: `Bearer ${this.getToken()}` },
+    });
+    const payload = (await response.json()) as ChecklistResponse;
+
+    if (!response.ok) {
+      throw new Error(
+        typeof payload.message === 'string'
+          ? payload.message
+          : 'Nao foi possivel carregar o checklist em andamento.',
+      );
+    }
+
+    if (null === payload.checklist) {
+      return null;
+    }
+    if (!this.isOpenChecklist(payload.checklist)) {
+      throw new Error('A resposta do checklist em andamento esta incompleta.');
+    }
+
+    return payload.checklist;
+  }
+
+  async createDepartureChecklist(
+    odometerKm: number,
+    photos: ChecklistPhotoFiles,
+  ): Promise<DriverOpenChecklist> {
+    const payload = await this.submitChecklist('departure', odometerKm, photos);
+    if (!this.isOpenChecklist(payload.checklist)) {
+      throw new Error('A resposta do checklist de saida esta incompleta.');
+    }
+
+    return payload.checklist;
+  }
+
+  async submitReturnChecklist(odometerKm: number, photos: ChecklistPhotoFiles): Promise<void> {
+    await this.submitChecklist('return', odometerKm, photos);
+  }
+
+  async logout(): Promise<void> {
+    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!token) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${DRIVER_AUTH_URL}/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!response.ok) {
+        throw new Error('Nao foi possivel encerrar a sessao no Core.');
+      }
+    } finally {
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  }
+
+  private async submitChecklist(
+    stage: 'departure' | 'return',
+    odometerKm: number,
+    photos: ChecklistPhotoFiles,
+  ): Promise<ChecklistResponse> {
+    const formData = new FormData();
+    formData.append('odometerKm', String(odometerKm));
+    for (const key of Object.keys(photos) as ChecklistPhotoKey[]) {
+      formData.append(key, photos[key], photos[key].name);
+    }
+
+    const response = await fetch(`${DRIVER_API_URL}/checklists/${stage}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.getToken()}` },
+      body: formData,
+    });
+    const payload = (await response.json()) as ChecklistResponse;
+
+    if (!response.ok) {
+      throw new Error(
+        typeof payload.message === 'string' ? payload.message : 'Nao foi possivel enviar o checklist.',
+      );
+    }
+
+    return payload;
+  }
+
+  private getToken(): string {
+    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!token) {
+      throw new Error('Sessao do motorista nao encontrada. Entre novamente.');
+    }
+
+    return token;
+  }
+
+  private isDriverIdentity(value: unknown): value is DriverIdentity {
+    if (typeof value !== 'object' || null === value) {
+      return false;
+    }
+
+    const driver = value as Record<string, unknown>;
+
+    return (
+      typeof driver['id'] === 'number' &&
+      typeof driver['fullName'] === 'string' &&
+      typeof driver['username'] === 'string' &&
+      (null === driver['currentVehicle'] || this.isDriverVehicle(driver['currentVehicle']))
+    );
+  }
+
+  private isOpenChecklist(value: unknown): value is DriverOpenChecklist {
+    if (typeof value !== 'object' || null === value) {
+      return false;
+    }
+
+    const checklist = value as Record<string, unknown>;
+
+    return (
+      typeof checklist['id'] === 'number' &&
+      typeof checklist['vehicleId'] === 'number' &&
+      typeof checklist['vehiclePlate'] === 'string' &&
+      typeof checklist['departureOdometerKm'] === 'number' &&
+      typeof checklist['departureAt'] === 'string'
+    );
+  }
+
+  private isDriverVehicle(value: unknown): value is DriverVehicle {
+    if (typeof value !== 'object' || null === value) {
+      return false;
+    }
+
+    const vehicle = value as Record<string, unknown>;
+
+    return (
+      typeof vehicle['id'] === 'number' &&
+      typeof vehicle['plate'] === 'string' &&
+      (typeof vehicle['prefix'] === 'string' || null === vehicle['prefix']) &&
+      typeof vehicle['model'] === 'string' &&
+      typeof vehicle['capacity'] === 'number' &&
+      typeof vehicle['accessible'] === 'boolean'
+    );
+  }
+
+  private isDriverVehicleOption(value: unknown): value is DriverVehicleOption {
+    if (typeof value !== 'object' || null === value) {
+      return false;
+    }
+
+    const vehicle = value as Record<string, unknown>;
+
+    return (
+      this.isDriverVehicle(value) &&
+      typeof vehicle['active'] === 'boolean' &&
+      typeof vehicle['operationalStatus'] === 'string' &&
+      typeof vehicle['available'] === 'boolean'
+    );
+  }
+}
