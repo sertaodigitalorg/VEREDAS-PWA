@@ -1,12 +1,24 @@
 import { Injectable } from '@angular/core';
 
-const DRIVER_API_URL = 'http://localhost:8000/api/v1/driver';
+const CORE_URL = 'http://localhost:8000';
+const DRIVER_API_URL = `${CORE_URL}/api/v1/driver`;
+export const DRIVER_LOGIN_LOGO_URL = `${CORE_URL}/pt_BR/driver-login/logo`;
 const DRIVER_AUTH_URL = `${DRIVER_API_URL}/auth`;
 const TOKEN_STORAGE_KEY = 'veredas-motorista-token';
 
-export type ChecklistPhotoKey = 'trunk' | 'hood' | 'rightSide' | 'leftSide' | 'front' | 'odometer';
+export type ChecklistPhotoKey = 'trunk' | 'hood' | 'rightSide' | 'leftSide' | 'front' | 'odometer' | 'selfie';
 
-export type ChecklistPhotoFiles = Record<ChecklistPhotoKey, File>;
+export interface ChecklistPhotoMetadata {
+  capturedAt: string;
+  location: { latitude: number; longitude: number; accuracyMeters: number } | null;
+}
+
+export interface ChecklistPhoto {
+  file: File;
+  metadata: ChecklistPhotoMetadata;
+}
+
+export type ChecklistPhotoFiles = Partial<Record<ChecklistPhotoKey, ChecklistPhoto>>;
 
 export interface DriverIdentity {
   id: number;
@@ -62,6 +74,13 @@ interface ChecklistResponse {
 
 @Injectable({ providedIn: 'root' })
 export class DriverAuthService {
+  async loadProfilePhoto(): Promise<Blob | null> {
+    const response = await fetch(`${DRIVER_AUTH_URL}/profile-photo`, {
+      headers: { Authorization: `Bearer ${this.getToken()}` },
+    });
+    return response.ok ? response.blob() : null;
+  }
+
   async login(identifier: string, password: string): Promise<DriverIdentity> {
     const response = await fetch(`${DRIVER_AUTH_URL}/login`, {
       method: 'POST',
@@ -245,9 +264,12 @@ export class DriverAuthService {
   ): Promise<ChecklistResponse> {
     const formData = new FormData();
     formData.append('odometerKm', String(odometerKm));
-    for (const key of Object.keys(photos) as ChecklistPhotoKey[]) {
-      formData.append(key, photos[key], photos[key].name);
+    const photoMetadata: Partial<Record<ChecklistPhotoKey, ChecklistPhotoMetadata>> = {};
+    for (const [key, { file, metadata }] of Object.entries(photos) as [ChecklistPhotoKey, ChecklistPhoto][]) {
+      formData.append(key, file, file.name);
+      photoMetadata[key] = metadata;
     }
+    formData.append('photoMetadata', JSON.stringify(photoMetadata));
 
     const response = await fetch(`${DRIVER_API_URL}/checklists/${stage}`, {
       method: 'POST',

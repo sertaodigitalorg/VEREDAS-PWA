@@ -1,8 +1,19 @@
 <main class="shell">
-  <section class="hero" *ngIf="!driver()">
-    <p class="eyebrow">motorista</p>
-    <h1>{{ title }} - Entrar</h1>
-    <p class="subtitle">Acesse com seu CPF ou nome de usuario e sua senha.</p>
+  <section class="hero login-hero" *ngIf="!driver()">
+    <div>
+      <h1>Secretaria Municipal de Saúde</h1>
+      <p class="eyebrow">{{ title }} - Entrar</p>
+      <p class="subtitle">Acesse com seu CPF ou nome de usuario e sua senha.</p>
+    </div>
+    <div class="login-brand">
+      <img
+        [src]="loginLogoUrl()"
+        (error)="loginLogoUrl.set('logo-prefeitura-marizopolis.png')"
+        width="260"
+        height="120"
+        alt="Identidade visual do serviço de transporte"
+      />
+    </div>
   </section>
 
   <section class="panel" *ngIf="loading()">
@@ -39,10 +50,13 @@
 
   <ng-container *ngIf="driver() as currentDriver">
     <section class="hero driver-hero">
-      <div>
-        <p class="eyebrow">area do motorista</p>
-        <h1>Ola, {{ currentDriver.fullName }}</h1>
-        <p class="subtitle">Usuario: {{ currentDriver.username }}</p>
+      <div class="driver-profile">
+        <img *ngIf="profilePhotoUrl() as photo" [src]="photo" alt="Foto de perfil do motorista" width="64" height="64" />
+        <div>
+          <p class="eyebrow">area do motorista</p>
+          <h1>Ola, {{ currentDriver.fullName }}</h1>
+          <p class="subtitle">Usuario: {{ currentDriver.username }}</p>
+        </div>
       </div>
       <div class="driver-navigation">
         <button class="secondary-button" type="button" (click)="logout()">Sair</button>
@@ -166,44 +180,60 @@
           {{ current.departureAt | date: 'short' }}. Veículo: {{ current.vehiclePlate }}.
         </p>
         <p *ngIf="!openChecklist()">
-          Antes de iniciar o serviço, informe os km e tire as seis fotos obrigatórias do veículo.
+          Antes de iniciar o serviço, informe os km, tire uma selfie e adicione as seis fotos do veículo.
         </p>
         <p class="checklist-status" *ngIf="checklistStatus()" role="status">{{ checklistStatus() }}</p>
         <p class="panel-error" *ngIf="checklistError() as message" role="alert">{{ message }}</p>
 
         <form class="checklist-form" (ngSubmit)="submitChecklist()">
-          <label for="odometer-km">Quilometragem atual (km)</label>
-          <input
-            id="odometer-km"
-            name="odometerKm"
-            type="number"
-            min="0"
-            max="9999999"
-            step="1"
-            [(ngModel)]="odometerKm"
-            [disabled]="checklistSubmitting()"
-            required
-          />
-
-          <div class="photo-grid">
-            <div class="photo-field" *ngFor="let photo of checklistPhotoFields">
-              <label [for]="'checklist-photo-' + photo.key">{{ photo.label }}</label>
-              <input
-                #checklistPhotoInput
-                [id]="'checklist-photo-' + photo.key"
-                [name]="'photo-' + photo.key"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                capture="environment"
-                [disabled]="checklistSubmitting()"
-                (change)="onChecklistPhotoSelected(photo.key, $event)"
-                required
-              />
-              <span class="photo-name" *ngIf="checklistPhotos()[photo.key] as selectedPhoto">
-                {{ selectedPhoto.name }}
-              </span>
-            </div>
+          <div class="odometer-field">
+            <label for="odometer-km">Quilometragem atual (km)</label>
+            <input
+              id="odometer-km"
+              name="odometerKm"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="9999999"
+              step="1"
+              [(ngModel)]="odometerKm"
+              [disabled]="checklistSubmitting()"
+              required
+            />
           </div>
+
+          <fieldset class="checklist-evidence">
+            <legend>Fotos obrigatórias</legend>
+            <p class="photo-name" role="status">
+              {{ selectedPhotoCount() }} de {{ checklistPhotoFields().length }} fotos adicionadas
+            </p>
+            <div class="photo-grid">
+              <div class="photo-field" *ngFor="let photo of checklistPhotoFields()">
+                <label [for]="'checklist-photo-' + photo.key">{{ photo.label }}</label>
+                <input
+                  #checklistPhotoInput
+                  [id]="'checklist-photo-' + photo.key"
+                  [name]="'photo-' + photo.key"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  [attr.capture]="photo.key === 'selfie' ? 'user' : 'environment'"
+                  [disabled]="checklistSubmitting()"
+                  (change)="onChecklistPhotoSelected(photo.key, $event)"
+                  required
+                />
+                <ng-container *ngIf="checklistPhotos()[photo.key] as selectedPhoto">
+                  <span class="photo-name">{{ selectedPhoto.file.name }}</span>
+                  <span class="photo-name" role="status">
+                    <ng-container *ngIf="selectedPhoto.metadata as metadata; else readingLocation">
+                      {{ metadata.capturedAt | date: 'dd/MM/yyyy HH:mm:ss' }} ·
+                      {{ metadata.location ? 'Localização registrada' : 'Localização indisponível' }}
+                    </ng-container>
+                    <ng-template #readingLocation>Obtendo localização…</ng-template>
+                  </span>
+                </ng-container>
+              </div>
+            </div>
+          </fieldset>
 
           <button class="primary-button" type="submit" [disabled]="!canSubmitChecklist()">
             {{

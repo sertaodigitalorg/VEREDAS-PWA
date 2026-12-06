@@ -1,9 +1,11 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { getHubAppUrl, ResolvedRoleContext, resolveRoleContext } from 'pwa-shell';
 import {
+  DRIVER_LOGIN_LOGO_URL,
   DriverAuthService,
+  type ChecklistPhotoMetadata,
   type ChecklistPhotoFiles,
   type ChecklistPhotoKey,
   type DriverIdentity,
@@ -12,9 +14,13 @@ import {
   type DriverVehicleOption,
 } from './driver-auth.service';
 
-type ChecklistPhotoState = Record<ChecklistPhotoKey, File | null>;
+type ChecklistPhotoState = Record<
+  ChecklistPhotoKey,
+  { file: File; metadata: ChecklistPhotoMetadata | null } | null
+>;
 
 const EMPTY_CHECKLIST_PHOTOS: ChecklistPhotoState = {
+  selfie: null,
   trunk: null,
   hood: null,
   rightSide: null,
@@ -34,8 +40,10 @@ export class App implements OnDestroy, OnInit {
   private checklistPhotoInputs?: QueryList<ElementRef<HTMLInputElement>>;
 
   protected readonly title = 'PWA Motorista';
+  protected readonly loginLogoUrl = signal(DRIVER_LOGIN_LOGO_URL);
   protected readonly hubUrl = getHubAppUrl();
   protected readonly driver = signal<DriverIdentity | null>(null);
+  protected readonly profilePhotoUrl = signal<string | null>(null);
   protected readonly vehicles = signal<DriverVehicleOption[]>([]);
   protected readonly selectedVehicle = signal<DriverVehicle | null>(null);
   protected readonly openChecklist = signal<DriverOpenChecklist | null>(null);
@@ -52,20 +60,30 @@ export class App implements OnDestroy, OnInit {
   protected readonly checklistStatus = signal<string | null>(null);
   protected readonly contextError = signal<string | null>(null);
   protected readonly checklistPhotos = signal<ChecklistPhotoState>({ ...EMPTY_CHECKLIST_PHOTOS });
-  protected readonly checklistPhotoFields: ReadonlyArray<{ key: ChecklistPhotoKey; label: string }> = [
-    { key: 'trunk', label: 'Porta-malas' },
+  protected readonly selectedPhotoCount = computed(
+    () => this.checklistPhotoFields().filter(({ key }) => this.checklistPhotos()[key] !== null).length,
+  );
+  private readonly vehiclePhotoFields: ReadonlyArray<{ key: ChecklistPhotoKey; label: string }> = [
+    { key: 'front', label: 'Frente do veículo' },
     { key: 'hood', label: 'Capô' },
     { key: 'rightSide', label: 'Lateral direita' },
+    { key: 'trunk', label: 'Porta-malas' },
     { key: 'leftSide', label: 'Lateral esquerda' },
-    { key: 'front', label: 'Frente do veículo' },
     { key: 'odometer', label: 'Painel e odômetro' },
   ];
+  protected readonly checklistPhotoFields = computed((): typeof this.vehiclePhotoFields =>
+    this.openChecklist() ? this.vehiclePhotoFields : [
+      { key: 'selfie', label: 'Selfie do motorista' },
+      ...this.vehiclePhotoFields,
+    ],
+  );
   protected identifier = '';
   protected password = '';
   protected selectedVehicleId: number | null = null;
   protected odometerKm: number | null = null;
   private presenceHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private presenceHeartbeatRunning = false;
+  private profilePhotoRequest = 0;
 
   constructor(private readonly auth: DriverAuthService) {}
 
@@ -74,6 +92,7 @@ export class App implements OnDestroy, OnInit {
       const driver = await this.auth.restoreSession();
       if (driver) {
         this.driver.set(driver);
+        void this.loadProfilePhoto();
         this.startPresenceHeartbeat();
         await this.loadVehicles();
         await this.restoreCurrentVehicle(driver);
@@ -87,6 +106,7 @@ export class App implements OnDestroy, OnInit {
 
   ngOnDestroy(): void {
     this.stopPresenceHeartbeat();
+    this.clearProfilePhoto();
   }
 
   protected async login(): Promise<void> {
@@ -96,6 +116,7 @@ export class App implements OnDestroy, OnInit {
     try {
       const driver = await this.auth.login(this.identifier, this.password);
       this.driver.set(driver);
+      void this.loadProfilePhoto();
       this.startPresenceHeartbeat();
       this.password = '';
       await this.loadVehicles();
@@ -123,6 +144,7 @@ export class App implements OnDestroy, OnInit {
       this.error.set(this.errorMessage(error, 'Nao foi possivel encerrar a sessao no Core.'));
     } finally {
       this.driver.set(null);
+      this.clearProfilePhoto();
       this.presenceError.set(null);
       this.vehicles.set([]);
       this.selectedVehicle.set(null);
@@ -134,6 +156,27 @@ export class App implements OnDestroy, OnInit {
       this.odometerKm = null;
       this.context.set(null);
       this.loading.set(false);
+    }
+  }
+
+  private async loadProfilePhoto(): Promise<void> {
+    const request = ++this.profilePhotoRequest;
+    try {
+      const photo = await this.auth.loadProfilePhoto();
+      if (this.profilePhotoRequest === request && photo) {
+        this.profilePhotoUrl.set(URL.createObjectURL(photo));
+      }
+    } catch {
+      // The profile remains usable when its image cannot be loaded.
+    }
+  }
+
+  private clearProfilePhoto(): void {
+    ++this.profilePhotoRequest;
+    const url = this.profilePhotoUrl();
+    if (url) {
+      URL.revokeObjectURL(url);
+      this.profilePhotoUrl.set(null);
     }
   }
 
@@ -216,7 +259,7 @@ export class App implements OnDestroy, OnInit {
     return vehicle.available ? 'Disponível' : 'Em uso';
   }
 
-  protected onChecklistPhotoSelected(key: ChecklistPhotoKey, event: Event): void {
+  protected async onChecklistPhotoSelected(key: ChecklistPhotoKey, event: Event): Promise<void> {
     const input = event.currentTarget;
     if (!(input instanceof HTMLInputElement)) {
       this.checklistError.set('Nao foi possivel ler o arquivo selecionado.');
@@ -224,6 +267,7 @@ export class App implements OnDestroy, OnInit {
     }
 
     const file = input.files?.item(0);
+    this.checklistPhotos.update((photos) => ({ ...photos, [key]: null }));
     if (!file) {
       return;
     }
@@ -238,8 +282,39 @@ export class App implements OnDestroy, OnInit {
       return;
     }
 
-    this.checklistPhotos.update((photos) => ({ ...photos, [key]: file }));
+    const capturedAt = new Date().toISOString();
+    const pending = { file, metadata: null };
+    this.checklistPhotos.update((photos) => ({ ...photos, [key]: pending }));
     this.checklistError.set(null);
+
+    const location = await this.readPhotoLocation();
+    this.checklistPhotos.update((photos) =>
+      photos[key] === pending ? { ...photos, [key]: { file, metadata: { capturedAt, location } } } : photos,
+    );
+  }
+
+  private readPhotoLocation(): Promise<ChecklistPhotoMetadata['location']> {
+    if (!window.isSecureContext || !navigator.geolocation) {
+      return Promise.resolve(null);
+    }
+
+    return new Promise((resolve) => {
+      const timeout = window.setTimeout(() => resolve(null), 10_000);
+      const finish = (location: ChecklistPhotoMetadata['location']): void => {
+        window.clearTimeout(timeout);
+        resolve(location);
+      };
+
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => finish({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracyMeters: coords.accuracy,
+        }),
+        () => finish(null),
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
+      );
+    });
   }
 
   protected canSubmitChecklist(): boolean {
@@ -251,7 +326,7 @@ export class App implements OnDestroy, OnInit {
       odometerKm !== null &&
       odometerKm >= 0 &&
       odometerKm <= 9_999_999 &&
-      this.checklistPhotoFields.every((photo) => null !== photos[photo.key]) &&
+      this.checklistPhotoFields().every(({ key }) => !!photos[key]?.metadata) &&
       !this.checklistSubmitting()
     );
   }
@@ -259,7 +334,7 @@ export class App implements OnDestroy, OnInit {
   protected async submitChecklist(): Promise<void> {
     const photos = this.selectedChecklistPhotos();
     if (null === photos || !this.canSubmitChecklist() || null === this.odometerKm) {
-      this.checklistError.set('Informe os km e selecione as seis fotos obrigatorias.');
+      this.checklistError.set('Informe os km e adicione todas as fotos obrigatórias.');
       return;
     }
 
@@ -336,25 +411,17 @@ export class App implements OnDestroy, OnInit {
 
   private selectedChecklistPhotos(): ChecklistPhotoFiles | null {
     const photos = this.checklistPhotos();
-    if (
-      !photos.trunk ||
-      !photos.hood ||
-      !photos.rightSide ||
-      !photos.leftSide ||
-      !photos.front ||
-      !photos.odometer
-    ) {
-      return null;
+    const selected = {} as ChecklistPhotoFiles;
+    for (const { key } of this.checklistPhotoFields()) {
+      const photo = photos[key];
+      if (!photo?.metadata) {
+        return null;
+      }
+
+      selected[key] = { file: photo.file, metadata: photo.metadata };
     }
 
-    return {
-      trunk: photos.trunk,
-      hood: photos.hood,
-      rightSide: photos.rightSide,
-      leftSide: photos.leftSide,
-      front: photos.front,
-      odometer: photos.odometer,
-    };
+    return selected;
   }
 
   private resetPhotoInputs(): void {

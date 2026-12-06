@@ -21,13 +21,16 @@ Todas as apps usam a biblioteca compartilhada pwa-shell:
 
 - app local: `http://localhost:4402`;
 - o Core deve estar ativo em `http://localhost:8000`;
-- um administrador cria a conta em `http://localhost:8000/pt_BR/admin/base-operacional/motoristas`, preenchendo nome de usuario e senha;
+- um administrador cria a conta em `http://localhost:8000/pt_BR/admin/base-operacional/motoristas` ou um supervisor aprovado faz o cadastro na PWA Supervisor;
 - o motorista entra com CPF ou nome de usuario e a senha cadastrada;
 - apos entrar, a primeira etapa obrigatoria e escolher um veiculo ativo e em operacao;
 - a lista mostra todos os veiculos cadastrados com sua situacao; os que estao em uso, inativos ou fora de operacao aparecem desabilitados;
 - ao escolher um veiculo disponivel, o motorista o reserva e ele fica indisponivel para outros motoristas;
-- antes de iniciar o servico e ao retornar, o motorista informa a quilometragem e envia fotos obrigatorias do porta-malas, capo, laterais direita e esquerda, frente e odometro;
+- nos checklists de saída e retorno, o motorista informa a quilometragem e adiciona seis fotos do veículo na ordem da tela. Na saída, ele também adiciona uma selfie obrigatória, totalizando sete fotos. O contador acompanha cada etapa;
+- a imagem cadastrada pelo supervisor aparece ao lado do nome na área do motorista. Nos cadastros existentes, ela pode ser incluída pela opção **Editar**;
 - cada foto pode ter ate 8 MB; os arquivos sao enviados ao Core e guardados em armazenamento privado;
+- ao adicionar cada foto, a PWA registra a data e hora do dispositivo e solicita a posição ao navegador. Quando disponível, guarda latitude, longitude e precisão em metros. A tela mostra o horário e o estado da localização por foto;
+- quando o GPS ou a permissão estiver indisponível, o motorista pode enviar o checklist com a indicação **Localização indisponível**. A consulta é feita ao adicionar a foto e requer um contexto seguro, como HTTPS ou localhost;
 - depois de concluir o checklist de saida, o link **Acessar hub de modulos** abre a central PWA em `http://localhost:4400` em uma nova aba;
 - antes do checklist de saida, o motorista pode trocar ou cancelar a escolha; apos concluir o checklist de retorno, o veiculo e liberado automaticamente e deve escolher novamente para o proximo uso;
 - o login exige conexao com o Core. O modo offline sera implementado em uma etapa posterior.
@@ -37,11 +40,20 @@ Todas as apps usam a biblioteca compartilhada pwa-shell:
 
 - PWA Supervisor: `http://localhost:4403`;
 - o acesso e liberado apos a aprovacao da solicitacao pela central ou a criacao direta pelo Admin;
-- depois de entrar com usuario e senha, o supervisor encontra as abas de motoristas e veiculos ativos;
-- na aba Motoristas, tambem pode criar contas e consultar a lista atualizada;
-- o status online dos motoristas e atualizado a cada 30 segundos; o motorista e considerado online enquanto sinalizar atividade nos ultimos 2 minutos;
+- depois de entrar, o supervisor encontra as abas **Motoristas** e **Veículos**;
+- **Cadastrar motorista** e **Cadastrar veículo** abrem os formulários em uma janela. Após salvar, a janela fecha e a lista é atualizada. Se houver erro, o formulário continua aberto;
+- no formulário de motorista, **Foto de perfil** aceita uma imagem JPG, PNG ou WebP de até 2 MB. Em um celular compatível, o campo pode abrir a câmera frontal;
+- na aba **Motoristas**, **Editar** permite corrigir os dados do cadastro e, opcionalmente, definir uma nova senha. Deixar o campo em branco mantém a senha atual. Salvar uma nova senha encerra as sessões do motorista;
+- na aba **Motoristas**, o checklist mais recente de cada motorista mostra a placa e o horário da saída registrada. O retorno aparece como pendente até ser salvo, quando passa a mostrar **Checklist de retorno OK**. A lista é atualizada a cada 30 segundos;
+- clique no nome do motorista para abrir o histórico de checklists, do mais recente ao mais antigo, com o total de retiradas, veículo, data, hora e quilometragem da saída e do retorno. Em **Ver fotos**, selecione uma imagem da saída ou do retorno para abrir a evidência, incluindo a selfie da saída quando disponível;
+- a aba inicial **Monitoramento** mostra motoristas online, veículos cadastrados e retornos pendentes. A lista pode ser filtrada por presença ou retorno pendente. Clique no motorista para abrir o histórico e as fotos de checklist;
+- a indicação de cadastro fica verde para **Ativo** e vermelha para os demais estados. **Online** e **Offline** mostram a atividade da sessão, atualizada a cada 30 segundos. A presença expira após dois minutos sem atividade;
 - os motoristas acessam o app em `http://localhost:4402`;
 - configure `SUPERVISOR_PWA_ORIGIN` no Core para a origem exata da PWA Supervisor em outros ambientes.
+
+## Identidade visual das telas de login
+
+Os logins de motorista e supervisor exibem **Secretaria Municipal de Saúde** como título e a logo à direita em um cabeçalho compacto. No Core, **Admin → Módulos → Logo do motorista** e **Logo do supervisor** permitem configurar cada imagem separadamente. O upload aceita PNG, JPEG ou WebP de até 2 MB e até 4096 × 4096 pixels. A marca da Prefeitura de Marizópolis, PB, é a imagem padrão enquanto a logo personalizada estiver indisponível.
 
 ## Rodar em desenvolvimento
 
