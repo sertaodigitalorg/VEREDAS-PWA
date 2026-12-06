@@ -380,6 +380,10 @@
               {
                 "glob": "**/*",
                 "input": "projects/pwa-monitor/public"
+              },
+              {
+                "glob": "logo-prefeitura-marizopolis.png",
+                "input": "projects/pwa-motorista/public"
               }
             ],
             "styles": [

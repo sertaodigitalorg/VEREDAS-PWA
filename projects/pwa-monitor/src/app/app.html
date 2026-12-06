@@ -1,8 +1,17 @@
 <main class="shell">
-  <section class="hero" *ngIf="!supervisor()">
-    <p class="eyebrow">supervisor</p>
-    <h1>{{ title }}</h1>
-    <p class="subtitle">Acesso liberado pela central apos aprovacao do cadastro.</p>
+  <section class="hero login-hero" *ngIf="!supervisor()">
+    <div>
+      <h1>Secretaria Municipal de Saúde</h1>
+      <p class="eyebrow">{{ title }}</p>
+      <p class="subtitle">Acesso liberado pela central após aprovação do cadastro.</p>
+    </div>
+    <img
+      [src]="loginLogoUrl()"
+      (error)="loginLogoUrl.set('logo-prefeitura-marizopolis.png')"
+      width="260"
+      height="120"
+      alt="Identidade visual do serviço de transporte"
+    />
   </section>
 
   <section class="panel" *ngIf="loading()">
@@ -11,7 +20,7 @@
   <section class="panel panel-error" *ngIf="error() as message">{{ message }}</section>
   <section class="panel panel-success" *ngIf="success() as message" role="status">{{ message }}</section>
 
-  <form class="panel auth-form" *ngIf="!loading() && !supervisor() && view === 'login'" (ngSubmit)="login()">
+  <form class="panel auth-form login-form" *ngIf="!loading() && !supervisor() && view === 'login'" (ngSubmit)="login()">
     <h2>Entrar</h2>
     <label for="supervisor-identifier">Usuario ou e-mail</label>
     <input
@@ -122,18 +131,9 @@
 
     <section class="panel panel-success" *ngIf="driverSuccess() as message" role="status">{{ message }}</section>
 
-    <section class="registration-summary" aria-label="Totais cadastrados" *ngIf="!dataLoading() && !dataError()">
-      <article>
-        <span>Motoristas cadastrados</span>
-        <strong>{{ drivers().length }}</strong>
-      </article>
-      <article>
-        <span>Veículos cadastrados</span>
-        <strong>{{ vehicles().length }}</strong>
-      </article>
-    </section>
-
     <nav class="section-tabs" aria-label="Seções da área do supervisor">
+      <button class="tab-button" type="button" [class.selected]="activeTab() === 'monitor'"
+        [attr.aria-pressed]="activeTab() === 'monitor'" (click)="showTab('monitor')">Monitoramento</button>
       <button
         class="tab-button"
         [class.selected]="activeTab() === 'drivers'"
@@ -162,6 +162,120 @@
     </section>
     <section class="panel" *ngIf="dataLoading()" role="status">Carregando motoristas e veículos...</section>
 
+      <dialog #checklistDialog class="panel registration-dialog" aria-labelledby="checklist-dialog-title" (close)="closeChecklistPhotos()">
+        <div class="panel-heading">
+          <h2 id="checklist-dialog-title">Checklists de {{ checklistDriver()?.fullName }}</h2>
+          <button class="secondary-button" type="button" (click)="checklistDialog.close()">Fechar</button>
+        </div>
+        <p *ngIf="totalPickups() !== null"><strong>Total de retiradas:</strong> {{ totalPickups() }}</p>
+        <div class="record-list">
+          <article class="record-card" *ngFor="let checklist of checklistHistory()">
+            <div>
+              <strong>{{ checklist.plate }} · {{ checklist.model }}</strong>
+              <small>Saída registrada em {{ checklist.departureAt | date:'dd/MM/yyyy HH:mm' }} · {{ checklist.departureOdometerKm }} km</small>
+              <small *ngIf="checklist.returnedAt as returnedAt; else pendingReturn">
+                Retorno registrado em {{ returnedAt | date:'dd/MM/yyyy HH:mm' }} · {{ checklist.returnOdometerKm }} km
+              </small>
+              <ng-template #pendingReturn><small>Retorno pendente</small></ng-template>
+              <div>
+                <button class="secondary-button" type="button" [attr.aria-expanded]="photoChecklist() === checklist.id"
+                  (click)="toggleChecklistPhotos(checklist.id)">{{ photoChecklist() === checklist.id ? 'Ocultar fotos' : 'Ver fotos' }}</button>
+              </div>
+              <section *ngIf="photoChecklist() === checklist.id">
+                <p *ngIf="!checklist.departurePhotos.length && !checklist.returnPhotos.length">Nenhuma foto neste checklist.</p>
+                <div *ngIf="checklist.departurePhotos.length">
+                  <h3>Saída</h3>
+                  <div class="checklist-photo-buttons">
+                    <button class="secondary-button" type="button" *ngFor="let photo of checklist.departurePhotos"
+                      (click)="viewChecklistPhoto(checklist.id, 'departure', photo)">{{ checklistPhotoNames[photo] || photo }}</button>
+                  </div>
+                </div>
+                <div *ngIf="checklist.returnPhotos.length">
+                  <h3>Retorno</h3>
+                  <div class="checklist-photo-buttons">
+                    <button class="secondary-button" type="button" *ngFor="let photo of checklist.returnPhotos"
+                      (click)="viewChecklistPhoto(checklist.id, 'return', photo)">{{ checklistPhotoNames[photo] || photo }}</button>
+                  </div>
+                </div>
+                <p *ngIf="checklistPhotoLoading()" role="status">Carregando foto…</p>
+                <p class="panel-error" *ngIf="checklistPhotoError() as message" role="alert">{{ message }}</p>
+                <img class="checklist-photo-preview" *ngIf="checklistPhotoUrl() as url" [src]="url" [alt]="checklistPhotoLabel()" />
+              </section>
+            </div>
+          </article>
+        </div>
+        <p *ngIf="checklistLoading()" role="status">Carregando checklists…</p>
+        <p class="empty-state" *ngIf="!checklistLoading() && !checklistError() && checklistHistory().length === 0">Nenhum checklist registrado para este motorista.</p>
+        <p class="panel-error" *ngIf="checklistError() as message" role="alert">{{ message }}</p>
+        <button class="secondary-button" type="button" *ngIf="!checklistLoading() && (checklistNext() !== null || checklistError())"
+          (click)="loadChecklistHistory()">{{ checklistError() ? 'Tentar novamente' : 'Carregar mais' }}</button>
+      </dialog>
+
+    <ng-container *ngIf="activeTab() === 'monitor' && !dataLoading() && !dataError()">
+      <section class="panel data-panel" aria-labelledby="monitor-heading">
+        <div class="panel-heading">
+          <div>
+            <h2 id="monitor-heading">Central de monitoramento</h2>
+            <p *ngIf="monitorUpdatedAt() as updatedAt">Motoristas atualizados às {{ updatedAt | date:'HH:mm:ss' }}</p>
+          </div>
+          <button class="secondary-button" type="button" (click)="reloadOperationalData()">Atualizar</button>
+        </div>
+        <div class="registration-summary" aria-label="Resumo da operação">
+          <article><span>Motoristas online</span><strong>{{ onlineCount() }} / {{ drivers().length }}</strong></article>
+          <article><span>Retornos pendentes</span><strong>{{ pendingReturns() }}</strong></article>
+          <article><span>Veículos cadastrados</span><strong>{{ vehicles().length }}</strong></article>
+        </div>
+        <p class="panel-error" *ngIf="presenceError() as message" role="alert">{{ message }}</p>
+      </section>
+
+      <section class="panel data-panel" aria-labelledby="monitor-drivers-heading">
+        <div class="panel-heading">
+          <h2 id="monitor-drivers-heading">Situação dos motoristas</h2>
+          <label class="monitor-filter">
+            Mostrar
+            <select [ngModel]="monitorFilter()" (ngModelChange)="monitorFilter.set($event)">
+              <option value="all">Todos</option>
+              <option value="pending">Retorno pendente</option>
+              <option value="online">Online</option>
+            </select>
+          </label>
+        </div>
+        <div class="monitor-table" *ngIf="monitoredDrivers().length; else noMonitorDrivers">
+          <table>
+            <thead><tr><th scope="col">Motorista</th><th scope="col">Presença</th><th scope="col">Veículo</th><th scope="col">Último checklist</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let item of monitoredDrivers()">
+                <th scope="row">
+                  <button class="driver-history-link" type="button" aria-haspopup="dialog"
+                    [attr.aria-label]="'Ver checklists de ' + item.fullName"
+                    (click)="openChecklistHistory(item, checklistDialog)">{{ item.fullName }}</button>
+                </th>
+                <td><span class="record-status" [class.driver-active]="item.isOnline">{{ item.isOnline ? 'Online' : 'Offline' }}</span></td>
+                <td>
+                  <ng-container *ngIf="item.latestChecklist as checklist">
+                    <span *ngIf="!checklist.returnedAt">{{ checklist.plate }}</span>
+                  </ng-container>
+                  <ng-container *ngIf="!item.latestChecklist || item.latestChecklist.returnedAt">
+                    {{ item.currentVehicle?.plate || '—' }}
+                  </ng-container>
+                </td>
+                <td>
+                  <ng-container *ngIf="item.latestChecklist as checklist; else noMonitorChecklist">
+                    <span class="monitor-checklist-status" [class.checklist-ok]="checklist.returnedAt" [class.checklist-pending]="!checklist.returnedAt">
+                      {{ checklist.returnedAt ? 'Retorno OK' : 'Retorno pendente' }}
+                    </span>
+                    <small>{{ checklist.returnedAt ? 'Retorno' : 'Saída' }} · {{ (checklist.returnedAt || checklist.departureAt) | date:'dd/MM HH:mm' }}</small>
+                  </ng-container>
+                  <ng-template #noMonitorChecklist>Sem checklist</ng-template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ng-template #noMonitorDrivers><p class="empty-state">Nenhum motorista nesta visualização.</p></ng-template>
+      </section>
+    </ng-container>
+
     <ng-container *ngIf="activeTab() === 'drivers'">
       <section class="panel data-panel">
         <div class="panel-heading">
@@ -169,26 +283,43 @@
             <h2>Motoristas</h2>
             <p>{{ drivers().length }} motorista(s) registrado(s)</p>
           </div>
-          <button class="secondary-button" type="button" (click)="reloadOperationalData()" [disabled]="dataLoading()">
-            Atualizar
-          </button>
+          <div class="registration-actions">
+            <button class="secondary-button" type="button" (click)="reloadOperationalData()" [disabled]="dataLoading()">
+              Atualizar
+            </button>
+            <button class="primary-button" type="button" aria-haspopup="dialog" (click)="openDriverCreation(driverDialog, driverPhotoInput)" [disabled]="loading()">
+              Cadastrar motorista
+            </button>
+          </div>
         </div>
 
         <p class="panel-error" *ngIf="presenceError() as message" role="alert">{{ message }}</p>
         <div class="record-list" *ngIf="drivers().length > 0; else noDrivers">
           <article class="record-card" *ngFor="let item of drivers()">
             <div>
-              <strong>{{ item.fullName }}</strong>
+              <button class="driver-history-link" type="button" aria-haspopup="dialog"
+                [attr.aria-label]="'Ver checklists de ' + item.fullName"
+                (click)="openChecklistHistory(item, checklistDialog)">{{ item.fullName }}</button>
               <small>Usuário: {{ item.username }}</small>
               <small *ngIf="item.currentVehicle">
                 Veículo atual: {{ item.currentVehicle.plate }}<ng-container *ngIf="item.currentVehicle.prefix"> · {{ item.currentVehicle.prefix }}</ng-container>
                 — {{ item.currentVehicle.model }}
               </small>
               <small *ngIf="!item.currentVehicle">Veículo atual: não informado</small>
+              <div class="checklist-summary" *ngIf="item.latestChecklist as checklist">
+                <small class="checklist-ok">Checklist de saída OK · {{ checklist.plate }} · {{ checklist.departureAt | date:'dd/MM HH:mm' }}</small>
+                <small class="checklist-ok" *ngIf="checklist.returnedAt as returnedAt">
+                  Checklist de retorno OK · {{ returnedAt | date:'dd/MM HH:mm' }}
+                </small>
+                <small *ngIf="!checklist.returnedAt">Retorno pendente</small>
+              </div>
             </div>
-            <span class="record-status">
-              {{ item.status }} · {{ item.isOnline ? 'Online' : 'Offline' }}
-            </span>
+            <div class="registration-actions">
+              <span class="record-status" [class.driver-active]="item.status === 'Ativo'" [class.driver-inactive]="item.status !== 'Ativo'">
+                {{ item.status }} · {{ item.isOnline ? 'Online' : 'Offline' }}
+              </span>
+              <button class="secondary-button" type="button" aria-haspopup="dialog" [attr.aria-label]="'Editar ' + item.fullName" (click)="openDriverEdit(item.id, driverDialog, driverPhotoInput)" [disabled]="loading()">Editar</button>
+            </div>
           </article>
         </div>
         <ng-template #noDrivers>
@@ -196,31 +327,44 @@
         </ng-template>
       </section>
 
-      <form class="panel auth-form" (ngSubmit)="createDriver()">
-        <h2>Cadastrar motorista</h2>
-        <label for="driver-full-name">Nome completo</label>
-        <input id="driver-full-name" name="driverFullName" type="text" [(ngModel)]="driver.fullName" maxlength="255" required />
+      <dialog #driverDialog class="panel registration-dialog" aria-labelledby="driver-dialog-title" (cancel)="loading() && $event.preventDefault()">
+        <form class="auth-form" (ngSubmit)="saveDriver(driverDialog, driverPhotoInput)">
+          <h2 id="driver-dialog-title">{{ editingDriverId === null ? 'Cadastrar motorista' : 'Editar motorista' }}</h2>
+          <p class="panel-error" *ngIf="registrationError() as message" role="alert">{{ message }}</p>
+          <label for="driver-full-name">Nome completo</label>
+          <input id="driver-full-name" name="driverFullName" type="text" [(ngModel)]="driver.fullName" maxlength="255" required />
 
-        <label for="driver-cpf">CPF</label>
-        <input id="driver-cpf" name="driverCpf" type="text" [(ngModel)]="driver.cpf" required />
+          <label for="driver-profile-photo">{{ editingDriverId === null ? 'Foto de perfil (opcional)' : 'Nova foto de perfil (opcional)' }}</label>
+          <input #driverPhotoInput id="driver-profile-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="user" (change)="selectDriverPhoto(driverPhotoInput)" aria-describedby="driver-photo-hint" />
+          <p id="driver-photo-hint" class="login-hint">JPG, PNG ou WebP de até 2 MB.</p>
 
-        <label for="driver-cnh">CNH</label>
-        <input id="driver-cnh" name="driverCnh" type="text" [(ngModel)]="driver.cnh" maxlength="30" required />
+          <label for="driver-cpf">CPF</label>
+          <input id="driver-cpf" name="driverCpf" type="text" [(ngModel)]="driver.cpf" required />
 
-        <label for="driver-cnh-expiry">Validade da CNH</label>
-        <input id="driver-cnh-expiry" name="driverCnhExpiry" type="date" [(ngModel)]="driver.cnhExpiryDate" required />
+          <label for="driver-cnh">CNH</label>
+          <input id="driver-cnh" name="driverCnh" type="text" [(ngModel)]="driver.cnh" maxlength="30" required />
 
-        <label for="driver-operator">Operador (opcional)</label>
-        <input id="driver-operator" name="driverOperator" type="text" [(ngModel)]="driver.operator" maxlength="255" />
+          <label for="driver-cnh-expiry">Validade da CNH</label>
+          <input id="driver-cnh-expiry" name="driverCnhExpiry" type="date" [(ngModel)]="driver.cnhExpiryDate" required />
 
-        <label for="driver-username">Nome de usuario do motorista</label>
-        <input id="driver-username" name="driverUsername" type="text" [(ngModel)]="driver.username" maxlength="80" required />
+          <label for="driver-operator">Operador (opcional)</label>
+          <input id="driver-operator" name="driverOperator" type="text" [(ngModel)]="driver.operator" maxlength="255" />
 
-        <label for="driver-password">Senha do motorista (minimo 8 caracteres)</label>
-        <input id="driver-password" name="driverPassword" type="password" [(ngModel)]="driver.password" minlength="8" autocomplete="new-password" required />
+          <label for="driver-username">Nome de usuario do motorista</label>
+          <input id="driver-username" name="driverUsername" type="text" [(ngModel)]="driver.username" maxlength="80" [required]="editingDriverId === null" />
 
-        <button class="primary-button" type="submit" [disabled]="loading()">Cadastrar motorista</button>
-      </form>
+          <label for="driver-password">{{ editingDriverId === null ? 'Senha do motorista' : 'Nova senha (opcional)' }}</label>
+          <input id="driver-password" name="driverPassword" type="password" [(ngModel)]="driver.password" minlength="8" maxlength="72" autocomplete="new-password" [required]="editingDriverId === null" aria-describedby="driver-password-hint" />
+          <p id="driver-password-hint" class="login-hint">
+            {{ editingDriverId === null ? 'Use pelo menos 8 caracteres.' : 'Deixe em branco para manter a senha atual. Uma nova senha encerra as sessões do motorista.' }}
+          </p>
+
+          <div class="registration-actions">
+            <button class="secondary-button" type="button" (click)="driverDialog.close()" [disabled]="loading()">Cancelar</button>
+            <button class="primary-button" type="submit" [disabled]="loading()">{{ editingDriverId === null ? 'Cadastrar motorista' : 'Salvar alterações' }}</button>
+          </div>
+        </form>
+      </dialog>
     </ng-container>
 
     <ng-container *ngIf="activeTab() === 'vehicles'">
@@ -230,9 +374,14 @@
             <h2>Veículos</h2>
             <p>{{ vehicles().length }} veículo(s) registrado(s)</p>
           </div>
-          <button class="secondary-button" type="button" (click)="reloadOperationalData()" [disabled]="dataLoading()">
-            Atualizar
-          </button>
+          <div class="registration-actions">
+            <button class="secondary-button" type="button" (click)="reloadOperationalData()" [disabled]="dataLoading()">
+              Atualizar
+            </button>
+            <button class="primary-button" type="button" aria-haspopup="dialog" (click)="openRegistrationForm(vehicleDialog)">
+              Cadastrar veículo
+            </button>
+          </div>
         </div>
 
         <div class="record-list" *ngIf="vehicles().length > 0; else noVehicles">
@@ -254,35 +403,41 @@
 
       <section class="panel panel-success" *ngIf="vehicleSuccess() as message" role="status">{{ message }}</section>
 
-      <form class="panel auth-form" (ngSubmit)="createVehicle()">
-        <h2>Cadastrar veículo</h2>
-        <label for="vehicle-plate">Placa</label>
-        <input id="vehicle-plate" name="vehiclePlate" type="text" [(ngModel)]="vehicle.plate" maxlength="20" required />
+      <dialog #vehicleDialog class="panel registration-dialog" aria-labelledby="vehicle-dialog-title" (cancel)="loading() && $event.preventDefault()">
+        <form class="auth-form" (ngSubmit)="createVehicle(vehicleDialog)">
+          <h2 id="vehicle-dialog-title">Cadastrar veículo</h2>
+          <p class="panel-error" *ngIf="registrationError() as message" role="alert">{{ message }}</p>
+          <label for="vehicle-plate">Placa</label>
+          <input id="vehicle-plate" name="vehiclePlate" type="text" [(ngModel)]="vehicle.plate" maxlength="20" required />
 
-        <label for="vehicle-prefix">Prefixo (opcional)</label>
-        <input id="vehicle-prefix" name="vehiclePrefix" type="text" [(ngModel)]="vehicle.prefix" maxlength="40" />
+          <label for="vehicle-prefix">Prefixo (opcional)</label>
+          <input id="vehicle-prefix" name="vehiclePrefix" type="text" [(ngModel)]="vehicle.prefix" maxlength="40" />
 
-        <label for="vehicle-model">Modelo</label>
-        <input id="vehicle-model" name="vehicleModel" type="text" [(ngModel)]="vehicle.model" maxlength="120" required />
+          <label for="vehicle-model">Modelo</label>
+          <input id="vehicle-model" name="vehicleModel" type="text" [(ngModel)]="vehicle.model" maxlength="120" required />
 
-        <label for="vehicle-capacity">Capacidade</label>
-        <input id="vehicle-capacity" name="vehicleCapacity" type="number" [(ngModel)]="vehicle.capacity" min="1" max="999" required />
+          <label for="vehicle-capacity">Capacidade</label>
+          <input id="vehicle-capacity" name="vehicleCapacity" type="number" [(ngModel)]="vehicle.capacity" min="1" max="999" required />
 
-        <label for="vehicle-accessible">
-          <input id="vehicle-accessible" name="vehicleAccessible" type="checkbox" [(ngModel)]="vehicle.accessible" />
-          Veículo acessível
-        </label>
+          <label for="vehicle-accessible">
+            <input id="vehicle-accessible" name="vehicleAccessible" type="checkbox" [(ngModel)]="vehicle.accessible" />
+            Veículo acessível
+          </label>
 
-        <label for="vehicle-status">Status operacional</label>
-        <select id="vehicle-status" name="vehicleStatus" [(ngModel)]="vehicle.operationalStatus" required>
-          <option>Ativo</option>
-          <option>Em manutencao</option>
-          <option>Inativo</option>
-          <option>Fora de operacao</option>
-        </select>
+          <label for="vehicle-status">Status operacional</label>
+          <select id="vehicle-status" name="vehicleStatus" [(ngModel)]="vehicle.operationalStatus" required>
+            <option>Ativo</option>
+            <option>Em manutencao</option>
+            <option>Inativo</option>
+            <option>Fora de operacao</option>
+          </select>
 
-        <button class="primary-button" type="submit" [disabled]="loading()">Cadastrar veículo</button>
-      </form>
+          <div class="registration-actions">
+            <button class="secondary-button" type="button" (click)="vehicleDialog.close()" [disabled]="loading()">Cancelar</button>
+            <button class="primary-button" type="submit" [disabled]="loading()">Cadastrar veículo</button>
+          </div>
+        </form>
+      </dialog>
     </ng-container>
 
     <section class="panel panel-error" *ngIf="contextError() as message" role="status">{{ message }}</section>

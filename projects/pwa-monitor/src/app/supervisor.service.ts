@@ -1,6 +1,8 @@
 import { Injectable } from '@angular/core';
 
-const SUPERVISOR_API_URL = 'http://localhost:8000/api/v1/supervisor';
+const CORE_URL = 'http://localhost:8000';
+const SUPERVISOR_API_URL = `${CORE_URL}/api/v1/supervisor`;
+export const SUPERVISOR_LOGIN_LOGO_URL = `${CORE_URL}/pt_BR/supervisor-login/logo`;
 const TOKEN_STORAGE_KEY = 'veredas-supervisor-token';
 
 export interface SupervisorIdentity {
@@ -34,6 +36,11 @@ export interface SupervisorDriver {
   username: string;
   status: string;
   isOnline: boolean;
+  latestChecklist: {
+    plate: string;
+    departureAt: string;
+    returnedAt: string | null;
+  } | null;
   currentVehicle: {
     id: number;
     plate: string;
@@ -50,6 +57,24 @@ export interface SupervisorVehicle {
   capacity: number;
   accessible: boolean;
   operationalStatus: string;
+}
+
+export interface DriverChecklist {
+  id: number;
+  plate: string;
+  model: string;
+  departureAt: string;
+  departureOdometerKm: number;
+  returnedAt: string | null;
+  returnOdometerKm: number | null;
+  departurePhotos: string[];
+  returnPhotos: string[];
+}
+
+export interface DriverChecklistPage {
+  totalPickups: number;
+  checklists: DriverChecklist[];
+  nextBefore: number | null;
 }
 
 export interface VehicleRegistration {
@@ -161,31 +186,53 @@ export class SupervisorService {
     }
   }
 
-  async createDriver(input: DriverRegistration): Promise<string> {
-    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
-    if (!token) {
-      throw new Error('Entre novamente para cadastrar motoristas.');
+  async loadDriver(id: number): Promise<DriverRegistration> {
+    const response = await fetch(`${SUPERVISOR_API_URL}/drivers/${id}`, {
+      headers: { Authorization: `Bearer ${this.getToken()}` },
+    });
+    const payload = (await response.json()) as ApiResponse;
+    if (!response.ok) {
+      throw new Error(this.message(payload, 'Não foi possível abrir o cadastro do motorista.'));
     }
 
-    const response = await fetch(`${SUPERVISOR_API_URL}/drivers`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(input),
+    const fields = ['fullName', 'cpf', 'cnh', 'cnhExpiryDate', 'username', 'operator'] as const;
+    const driver = payload.driver as Partial<Omit<DriverRegistration, 'password'>> | undefined;
+    if (!driver || !fields.every((field) => typeof driver[field] === 'string')) {
+      throw new Error('O cadastro retornado pelo Core está incompleto.');
+    }
+
+    return { ...(driver as Omit<DriverRegistration, 'password'>), password: '' };
+  }
+
+  async saveDriver(input: DriverRegistration, id: number | null, photo: File | null): Promise<string> {
+    const url = `${SUPERVISOR_API_URL}/drivers`;
+    const headers = new Headers({ Authorization: `Bearer ${this.getToken()}` });
+    const serialized = JSON.stringify(input);
+    let body: BodyInit = serialized;
+    if (photo) {
+      const form = new FormData();
+      form.append('driver', serialized);
+      form.append('profilePhoto', photo);
+      body = form;
+    } else {
+      headers.set('Content-Type', 'application/json');
+    }
+    const response = await fetch(id === null ? url : `${url}/${id}`, {
+      method: id === null || photo ? 'POST' : 'PUT',
+      headers,
+      body,
     });
     const payload = (await response.json()) as ApiResponse;
 
     if (!response.ok) {
-      throw new Error(this.message(payload, 'Nao foi possivel cadastrar o motorista.'));
+      throw new Error(this.message(payload, 'Não foi possível salvar os dados do motorista.'));
     }
 
     if (!this.isDriver(payload.driver)) {
       throw new Error('A resposta do Core esta incompleta.');
     }
 
-    return this.message(payload, 'Motorista cadastrado com sucesso.');
+    return this.message(payload, 'Dados do motorista salvos com sucesso.');
   }
 
   async listDrivers(): Promise<SupervisorDriver[]> {
@@ -204,6 +251,29 @@ export class SupervisorService {
     }
 
     return payload.drivers;
+  }
+
+  async listDriverChecklists(id: number, before: number | null): Promise<DriverChecklistPage> {
+    const query = before === null ? '' : `?before=${before}`;
+    const response = await fetch(`${SUPERVISOR_API_URL}/drivers/${id}/checklists${query}`, {
+      headers: { Authorization: `Bearer ${this.getToken()}` },
+    });
+    if (!response.ok) {
+      throw new Error(this.message(await response.json(), 'Não foi possível carregar os checklists.'));
+    }
+
+    return await response.json() as DriverChecklistPage;
+  }
+
+  async loadChecklistPhoto(driverId: number, checklistId: number, stage: 'departure' | 'return', photo: string): Promise<Blob> {
+    const response = await fetch(
+      `${SUPERVISOR_API_URL}/drivers/${driverId}/checklists/${checklistId}/photos/${stage}/${encodeURIComponent(photo)}`,
+      { headers: { Authorization: `Bearer ${this.getToken()}` } },
+    );
+    if (!response.ok) {
+      throw new Error(this.message(await response.json(), 'Não foi possível abrir a foto.'));
+    }
+    return response.blob();
   }
 
   async listVehicles(): Promise<SupervisorVehicle[]> {

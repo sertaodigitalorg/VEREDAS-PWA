@@ -14,6 +14,18 @@
   gap: 14px;
 }
 
+.driver-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.driver-profile img {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .hero,
 .panel {
   border: 1px solid color-mix(in srgb, #0f766e 25%, #cbd5e1);
@@ -22,9 +34,38 @@
   padding: 18px;
 }
 
+.login-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.login-hero :is(h1, .eyebrow, .subtitle) {
+  margin: 0;
+}
+
+.login-hero .eyebrow {
+  margin-block: 4px;
+}
+
+.login-brand {
+  width: clamp(110px, 28vw, 165px);
+  text-align: center;
+}
+
+.login-brand img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
 .login-form {
   display: grid;
-  gap: 12px;
+  gap: 8px;
+  padding: 12px 14px;
 }
 
 .login-form label {
@@ -126,13 +167,32 @@
   gap: 14px;
 }
 
-.checklist-form > label,
+.odometer-field label,
+.checklist-evidence legend,
 .photo-field label {
   font-weight: 700;
 }
 
+.odometer-field {
+  display: grid;
+  gap: 6px;
+}
+
+.checklist-evidence {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.checklist-evidence legend {
+  padding-inline: 4px;
+}
+
 .checklist-form input[type='number'],
 .photo-field input[type='file'] {
+  box-sizing: border-box;
   width: 100%;
   min-height: 48px;
   border: 1px solid #94a3b8;
@@ -148,9 +208,13 @@
   border-color: #0f766e;
 }
 
+.checklist-form input[type='number'] {
+  width: min(100%, 11rem);
+}
+
 .photo-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
 }
 
