@@ -5,6 +5,7 @@ import { ResolvedRoleContext, resolveRoleContext } from 'pwa-shell';
 import {
   SUPERVISOR_LOGIN_LOGO_URL,
   DriverChecklist,
+  DriverLocation,
   DriverRegistration,
   SupervisorDriver,
   SupervisorIdentity,
@@ -42,6 +43,12 @@ export class App implements OnDestroy, OnInit {
   protected readonly onlineCount = computed(() => this.drivers().filter((driver) => driver.isOnline).length);
   protected readonly pendingReturns = computed(() => this.drivers().filter((driver) => driver.latestChecklist && !driver.latestChecklist.returnedAt).length);
   protected readonly monitorUpdatedAt = signal<Date | null>(null);
+  protected readonly gpsDriver = signal<SupervisorDriver | null>(null);
+  protected readonly gpsLocation = signal<DriverLocation | null>(null);
+  protected readonly gpsStatus = signal('');
+  protected readonly gpsAlerts = computed(() => this.drivers().filter((driver) => driver.gpsAlert));
+  private gpsTimer: ReturnType<typeof setInterval> | null = null;
+  private gpsRequest: object | null = null;
   protected readonly monitoredDrivers = computed(() => {
     const filter = this.monitorFilter();
     return this.drivers().filter((driver) => {
@@ -111,6 +118,7 @@ export class App implements OnDestroy, OnInit {
   }
 
   ngOnDestroy(): void {
+    this.closeDriverGps();
     this.closeChecklistPhotos();
     this.stopPresenceRefresh();
   }
@@ -156,6 +164,7 @@ export class App implements OnDestroy, OnInit {
   }
 
   protected async logout(): Promise<void> {
+    this.closeDriverGps();
     this.closeChecklistPhotos();
     this.stopPresenceRefresh();
     this.loading.set(true);
@@ -178,6 +187,49 @@ export class App implements OnDestroy, OnInit {
       this.monitorFilter.set('all');
       this.monitorUpdatedAt.set(null);
       this.loading.set(false);
+    }
+  }
+
+  protected openDriverGps(driver: SupervisorDriver, dialog: HTMLDialogElement): void {
+    this.closeDriverGps();
+    this.gpsDriver.set(driver);
+    this.gpsStatus.set('Consultando GPS…');
+    dialog.showModal();
+    void this.refreshDriverGps();
+    this.gpsTimer = setInterval(() => void this.refreshDriverGps(), 15000);
+  }
+
+  protected gpsDirection(heading: number): string {
+    const compass = ['Norte', 'Nordeste', 'Leste', 'Sudeste', 'Sul', 'Sudoeste', 'Oeste', 'Noroeste'];
+    return compass[Math.round(heading / 45) % compass.length];
+  }
+
+  protected closeDriverGps(): void {
+    if (this.gpsTimer !== null) clearInterval(this.gpsTimer);
+    this.gpsTimer = null;
+    this.gpsRequest = null;
+    this.gpsDriver.set(null);
+    this.gpsLocation.set(null);
+  }
+
+  private async refreshDriverGps(): Promise<void> {
+    const driver = this.gpsDriver();
+    if (!driver || this.gpsRequest) return;
+    const request = {};
+    this.gpsRequest = request;
+    try {
+      const { location, alert } = await this.supervisorService.loadDriverLocation(driver.id);
+      if (this.gpsRequest !== request) return;
+      this.gpsLocation.set(location);
+      this.gpsStatus.set(location ? '' : alert === 'paused'
+        ? 'O motorista pausou o compartilhamento do GPS.'
+        : 'Sem posição compartilhada para uma retirada ativa deste operador.');
+    } catch (error) {
+      if (this.gpsRequest !== request) return;
+      this.gpsLocation.set(null);
+      this.gpsStatus.set(this.errorMessage(error, 'Não foi possível consultar o GPS.'));
+    } finally {
+      if (this.gpsRequest === request) this.gpsRequest = null;
     }
   }
 

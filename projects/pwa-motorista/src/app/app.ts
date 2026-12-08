@@ -47,6 +47,15 @@ export class App implements OnDestroy, OnInit {
   protected readonly vehicles = signal<DriverVehicleOption[]>([]);
   protected readonly selectedVehicle = signal<DriverVehicle | null>(null);
   protected readonly openChecklist = signal<DriverOpenChecklist | null>(null);
+  protected readonly gpsSharing = signal(false);
+  protected readonly gpsStopping = signal(false);
+  protected readonly gpsReminderOn = signal(false);
+  protected readonly gpsStatus = signal('');
+  private gpsWatch: number | null = null;
+  private gpsSampleTimer: ReturnType<typeof setInterval> | null = null;
+  private gpsReminderTimer: ReturnType<typeof setInterval> | null = null;
+  private gpsAudio: AudioContext | null = null;
+  private gpsUpdate: Promise<void> | null = null;
   protected readonly context = signal<ResolvedRoleContext | null>(null);
   protected readonly loading = signal(true);
   protected readonly vehiclesLoading = signal(false);
@@ -105,6 +114,8 @@ export class App implements OnDestroy, OnInit {
   }
 
   ngOnDestroy(): void {
+    this.clearGpsWatch();
+    this.silenceGpsReminder();
     this.stopPresenceHeartbeat();
     this.clearProfilePhoto();
   }
@@ -134,6 +145,8 @@ export class App implements OnDestroy, OnInit {
   }
 
   protected async logout(): Promise<void> {
+    await this.stopGps();
+    this.silenceGpsReminder();
     this.stopPresenceHeartbeat();
     this.loading.set(true);
     this.error.set(null);
@@ -345,6 +358,10 @@ export class App implements OnDestroy, OnInit {
     try {
       if (this.openChecklist()) {
         await this.auth.submitReturnChecklist(this.odometerKm, photos);
+        this.clearGpsWatch();
+        this.silenceGpsReminder();
+        sessionStorage.removeItem('veredas-driver-gps-checklist');
+        this.gpsStatus.set('');
         this.openChecklist.set(null);
         this.selectedVehicle.set(null);
         this.selectedVehicleId = null;
@@ -355,6 +372,7 @@ export class App implements OnDestroy, OnInit {
       } else {
         const checklist = await this.auth.createDepartureChecklist(this.odometerKm, photos);
         this.openChecklist.set(checklist);
+        this.startGps();
         this.checklistStatus.set('Checklist de saida registrado. Lembre-se de concluir o checklist ao retornar.');
       }
 
@@ -385,6 +403,128 @@ export class App implements OnDestroy, OnInit {
     await this.loadContext();
   }
 
+  protected startGps(): void {
+    const checklist = this.openChecklist();
+    if (!checklist || this.gpsWatch !== null || this.gpsStopping()) return;
+    if (!window.isSecureContext || !navigator.geolocation) {
+      this.gpsStatus.set('Abra o aplicativo por HTTPS para compartilhar a localização.');
+      return;
+    }
+    this.silenceGpsReminder();
+    this.gpsSharing.set(true);
+    sessionStorage.setItem('veredas-driver-gps-checklist', String(checklist.id));
+    this.gpsStatus.set('Aguardando a localização do celular…');
+    const startedAt = Date.now();
+    let lastAttempt = 0;
+    let lastSentPositionAt = 0;
+    let lastPrecisePositionAt = 0;
+    const onPosition = ({ coords, timestamp }: GeolocationPosition) => {
+      const now = Date.now();
+      if (!this.gpsSharing() || this.openChecklist()?.id !== checklist.id || this.gpsUpdate || now - lastAttempt < 15000) return;
+      if (!Number.isFinite(timestamp) || now - timestamp > 15000 || timestamp <= lastSentPositionAt) return;
+      const approximate = coords.accuracy > 50;
+      if (approximate && now - Math.max(startedAt, lastPrecisePositionAt) < 20000) {
+        this.gpsStatus.set('Buscando uma localização mais precisa…');
+        return;
+      }
+      lastAttempt = now;
+      this.gpsUpdate = this.auth.updateChecklistLocation(checklist.id, coords)
+        .then(() => {
+          lastSentPositionAt = timestamp;
+          if (!approximate) lastPrecisePositionAt = now;
+          if (this.gpsSharing()) this.gpsStatus.set(approximate
+            ? 'Localização aproximada. Confira se o celular permite localização precisa.'
+            : 'Localização compartilhada com o supervisor.');
+        })
+        .catch(() => { if (this.gpsSharing()) this.gpsStatus.set('GPS sem atualização. Confira sua conexão.'); })
+        .finally(() => { this.gpsUpdate = null; });
+    };
+    const onError = (error: GeolocationPositionError) => {
+      if (error.code === error.PERMISSION_DENIED) {
+        this.clearGpsWatch();
+        sessionStorage.removeItem('veredas-driver-gps-checklist');
+        this.gpsStatus.set('O celular não autorizou o acesso à localização.');
+        return;
+      }
+      this.gpsStatus.set('A localização ainda não está disponível.');
+    };
+    const options = { enableHighAccuracy: true, maximumAge: 0, timeout: 25000 };
+    this.gpsWatch = navigator.geolocation.watchPosition(onPosition, onError, options);
+    this.gpsSampleTimer = setInterval(() => {
+      if (!document.hidden) navigator.geolocation.getCurrentPosition(onPosition, onError, options);
+    }, 25000);
+  }
+
+  protected async pauseGps(): Promise<void> {
+    try {
+      this.startGpsReminder();
+    } finally {
+      await this.stopGps();
+    }
+  }
+
+  protected silenceGpsReminder(): void {
+    if (this.gpsReminderTimer !== null) {
+      clearInterval(this.gpsReminderTimer);
+      this.gpsReminderTimer = null;
+    }
+    if (this.gpsAudio) {
+      void this.gpsAudio.close().catch(() => undefined);
+      this.gpsAudio = null;
+    }
+    this.gpsReminderOn.set(false);
+  }
+
+  private startGpsReminder(): void {
+    if (this.gpsReminderTimer !== null || typeof AudioContext === 'undefined') return;
+    const audio = new AudioContext();
+    this.gpsAudio = audio;
+    const beep = () => {
+      if (document.hidden || audio.state !== 'running' || !this.openChecklist() || this.gpsSharing()) return;
+      const oscillator = audio.createOscillator();
+      const volume = audio.createGain();
+      oscillator.frequency.value = 720;
+      volume.gain.value = 0.12;
+      oscillator.connect(volume).connect(audio.destination);
+      oscillator.start();
+      oscillator.stop(audio.currentTime + 0.2);
+    };
+    void audio.resume().then(beep).catch(() => this.silenceGpsReminder());
+    this.gpsReminderTimer = setInterval(beep, 30000);
+    this.gpsReminderOn.set(true);
+  }
+
+  protected async stopGps(): Promise<void> {
+    sessionStorage.removeItem('veredas-driver-gps-checklist');
+    if (this.gpsWatch === null) return;
+    const checklist = this.openChecklist();
+    this.clearGpsWatch();
+    if (!checklist) return;
+    this.gpsStopping.set(true);
+    this.gpsStatus.set('Encerrando compartilhamento…');
+    await this.gpsUpdate;
+    try {
+      await this.auth.updateChecklistLocation(checklist.id, null);
+      this.gpsStatus.set('Compartilhamento encerrado.');
+    } catch {
+      this.gpsStatus.set('Envio encerrado neste celular. A última posição pode continuar visível até a devolução.');
+    } finally {
+      this.gpsStopping.set(false);
+    }
+  }
+
+  private clearGpsWatch(): void {
+    if (this.gpsSampleTimer !== null) {
+      clearInterval(this.gpsSampleTimer);
+      this.gpsSampleTimer = null;
+    }
+    if (this.gpsWatch !== null) {
+      navigator.geolocation.clearWatch(this.gpsWatch);
+      this.gpsWatch = null;
+    }
+    this.gpsSharing.set(false);
+  }
+
   private async loadCurrentChecklist(): Promise<void> {
     this.checklistLoading.set(true);
     this.checklistReady.set(false);
@@ -401,6 +541,9 @@ export class App implements OnDestroy, OnInit {
 
       this.openChecklist.set(checklist);
       this.checklistReady.set(true);
+      if (checklist && sessionStorage.getItem('veredas-driver-gps-checklist') === String(checklist.id)) {
+        this.startGps();
+      }
     } catch (error) {
       this.openChecklist.set(null);
       this.checklistError.set(this.errorMessage(error, 'Nao foi possivel carregar o checklist em andamento.'));

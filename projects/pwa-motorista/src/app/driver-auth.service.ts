@@ -197,6 +197,21 @@ export class DriverAuthService {
     return payload.vehicle;
   }
 
+  async updateChecklistLocation(id: number, coordinates: GeolocationCoordinates | null): Promise<void> {
+    const response = await fetch(`${DRIVER_API_URL}/checklists/${id}/location`, {
+      method: coordinates ? 'PUT' : 'DELETE',
+      signal: AbortSignal.timeout(10000),
+      headers: { Authorization: `Bearer ${this.getToken()}`, 'Content-Type': 'application/json' },
+      body: coordinates ? JSON.stringify({
+        latitude: coordinates.latitude, longitude: coordinates.longitude, accuracy: coordinates.accuracy,
+        heading: coordinates.heading,
+      }) : undefined,
+    });
+    if (!response.ok) {
+      throw new Error('Não foi possível atualizar o compartilhamento do GPS.');
+    }
+  }
+
   async loadCurrentChecklist(): Promise<DriverOpenChecklist | null> {
     const response = await fetch(`${DRIVER_API_URL}/checklists/current`, {
       headers: { Authorization: `Bearer ${this.getToken()}` },

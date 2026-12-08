@@ -175,6 +175,7 @@
 
       <section class="panel checklist-panel" *ngIf="checklistReady()">
         <h2>{{ openChecklist() ? 'Checklist de retorno' : 'Checklist de saída' }}</h2>
+        <p *ngIf="!openChecklist()">Ao registrar a saída, o GPS do celular será solicitado para compartilhar sua posição com o supervisor durante esta retirada. Você pode pausar o envio a qualquer momento.</p>
         <p *ngIf="openChecklist() as current">
           Saída registrada com {{ current.departureOdometerKm }} km em
           {{ current.departureAt | date: 'short' }}. Veículo: {{ current.vehiclePlate }}.
@@ -248,6 +249,15 @@
       </section>
 
       <section class="panel panel-error" *ngIf="contextError() as message" role="status">{{ message }}</section>
+
+      <section class="panel" *ngIf="checklistReady() && openChecklist()" aria-label="Compartilhamento de localização">
+        <strong>{{ gpsSharing() ? 'GPS ativo durante a retirada' : 'GPS pausado ou indisponível' }}</strong>
+        <button *ngIf="!gpsSharing()" class="secondary-button" type="button" (click)="startGps()" [disabled]="gpsStopping()">Ativar GPS</button>
+        <button *ngIf="gpsSharing()" class="secondary-button" type="button" (click)="pauseGps()">Pausar GPS</button>
+        <p *ngIf="gpsReminderOn()">GPS pausado. Quando puder, toque em <strong>Ativar GPS</strong> para retomar.</p>
+        <button *ngIf="gpsReminderOn()" class="secondary-button" type="button" (click)="silenceGpsReminder()">Silenciar lembrete</button>
+        <p *ngIf="gpsStatus()" role="status">{{ gpsStatus() }}</p>
+      </section>
 
       <ng-container *ngIf="checklistReady() && openChecklist()">
         <ng-container *ngIf="context() as current">
