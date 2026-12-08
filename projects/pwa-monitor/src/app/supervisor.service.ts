@@ -36,6 +36,7 @@ export interface SupervisorDriver {
   username: string;
   status: string;
   isOnline: boolean;
+  gpsAlert?: 'paused' | 'stale' | null;
   latestChecklist: {
     plate: string;
     departureAt: string;
@@ -57,6 +58,16 @@ export interface SupervisorVehicle {
   capacity: number;
   accessible: boolean;
   operationalStatus: string;
+}
+
+export interface DriverLocation {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+  heading?: number | null;
+  updatedAt: string;
+  stale: boolean;
+  plate: string;
 }
 
 export interface DriverChecklist {
@@ -251,6 +262,16 @@ export class SupervisorService {
     }
 
     return payload.drivers;
+  }
+
+  async loadDriverLocation(id: number): Promise<{ location: DriverLocation | null; alert: SupervisorDriver['gpsAlert'] }> {
+    const response = await fetch(`${SUPERVISOR_API_URL}/drivers/${id}/location`, {
+      headers: { Authorization: `Bearer ${this.getToken()}` },
+    });
+    if (!response.ok) {
+      throw new Error(this.message(await response.json(), 'Não foi possível consultar o GPS.'));
+    }
+    return response.json();
   }
 
   async listDriverChecklists(id: number, before: number | null): Promise<DriverChecklistPage> {
