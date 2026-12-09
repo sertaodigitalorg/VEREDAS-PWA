@@ -1,8 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ResolvedRoleContext, resolveRoleContext } from 'pwa-shell';
 import {
+  SUPERVISOR_LOGIN_LOGO_URL,
+  DriverChecklist,
   DriverRegistration,
   SupervisorDriver,
   SupervisorIdentity,
@@ -20,6 +22,7 @@ import {
 })
 export class App implements OnDestroy, OnInit {
   protected readonly title = 'PWA Supervisor';
+  protected readonly loginLogoUrl = signal(SUPERVISOR_LOGIN_LOGO_URL);
   protected readonly supervisor = signal<SupervisorIdentity | null>(null);
   protected readonly context = signal<ResolvedRoleContext | null>(null);
   protected readonly loading = signal(true);
@@ -28,12 +31,43 @@ export class App implements OnDestroy, OnInit {
   protected readonly contextError = signal<string | null>(null);
   protected readonly driverSuccess = signal<string | null>(null);
   protected readonly vehicleSuccess = signal<string | null>(null);
+  protected readonly registrationError = signal<string | null>(null);
   protected readonly dataError = signal<string | null>(null);
   protected readonly presenceError = signal<string | null>(null);
   protected readonly dataLoading = signal(false);
   protected readonly drivers = signal<SupervisorDriver[]>([]);
   protected readonly vehicles = signal<SupervisorVehicle[]>([]);
-  protected readonly activeTab = signal<'drivers' | 'vehicles'>('drivers');
+  protected readonly activeTab = signal<'monitor' | 'drivers' | 'vehicles'>('monitor');
+  protected readonly monitorFilter = signal<'all' | 'pending' | 'online'>('all');
+  protected readonly onlineCount = computed(() => this.drivers().filter((driver) => driver.isOnline).length);
+  protected readonly pendingReturns = computed(() => this.drivers().filter((driver) => driver.latestChecklist && !driver.latestChecklist.returnedAt).length);
+  protected readonly monitorUpdatedAt = signal<Date | null>(null);
+  protected readonly monitoredDrivers = computed(() => {
+    const filter = this.monitorFilter();
+    return this.drivers().filter((driver) => {
+      if (filter === 'pending') {
+        return driver.latestChecklist && !driver.latestChecklist.returnedAt;
+      }
+      return filter === 'all' || driver.isOnline;
+    });
+  });
+  protected readonly checklistDriver = signal<SupervisorDriver | null>(null);
+  protected readonly checklistHistory = signal<DriverChecklist[]>([]);
+  protected readonly checklistLoading = signal(false);
+  protected readonly checklistError = signal<string | null>(null);
+  protected readonly checklistNext = signal<number | null>(null);
+  protected readonly totalPickups = signal<number | null>(null);
+  protected readonly photoChecklist = signal<number | null>(null);
+  protected readonly checklistPhotoUrl = signal<string | null>(null);
+  protected readonly checklistPhotoLabel = signal('');
+  protected readonly checklistPhotoError = signal<string | null>(null);
+  protected readonly checklistPhotoLoading = signal(false);
+  protected readonly checklistPhotoNames: Record<string, string> = {
+    selfie: 'Selfie do motorista', front: 'Frente', hood: 'Capô', rightSide: 'Lateral direita',
+    leftSide: 'Lateral esquerda', trunk: 'Porta-malas', odometer: 'Odômetro',
+  };
+  private checklistPhotoRequest = 0;
+  private checklistRequest = 0;
   private presenceRefreshTimer: ReturnType<typeof setInterval> | null = null;
   private presenceRefreshRunning = false;
   protected view: 'login' | 'register' = 'login';
@@ -47,15 +81,9 @@ export class App implements OnDestroy, OnInit {
     username: '',
     password: '',
   };
-  protected driver: DriverRegistration = {
-    fullName: '',
-    cpf: '',
-    cnh: '',
-    cnhExpiryDate: '',
-    username: '',
-    password: '',
-    operator: '',
-  };
+  protected driver = this.emptyDriver();
+  protected driverPhoto: File | null = null;
+  protected editingDriverId: number | null = null;
   protected vehicle: VehicleRegistration = {
     plate: '',
     prefix: '',
@@ -83,6 +111,7 @@ export class App implements OnDestroy, OnInit {
   }
 
   ngOnDestroy(): void {
+    this.closeChecklistPhotos();
     this.stopPresenceRefresh();
   }
 
@@ -127,6 +156,7 @@ export class App implements OnDestroy, OnInit {
   }
 
   protected async logout(): Promise<void> {
+    this.closeChecklistPhotos();
     this.stopPresenceRefresh();
     this.loading.set(true);
     this.error.set(null);
@@ -141,37 +171,172 @@ export class App implements OnDestroy, OnInit {
       this.drivers.set([]);
       this.presenceError.set(null);
       this.vehicles.set([]);
-      this.activeTab.set('drivers');
+      this.driver = this.emptyDriver();
+      this.driverPhoto = null;
+      this.editingDriverId = null;
+      this.activeTab.set('monitor');
+      this.monitorFilter.set('all');
+      this.monitorUpdatedAt.set(null);
       this.loading.set(false);
     }
   }
 
-  protected async createDriver(): Promise<void> {
-    this.error.set(null);
-    this.driverSuccess.set(null);
-    this.loading.set(true);
+  protected openChecklistHistory(driver: SupervisorDriver, dialog: HTMLDialogElement): void {
+    this.closeChecklistPhotos();
+    this.totalPickups.set(null);
+    this.checklistDriver.set(driver);
+    this.checklistHistory.set([]);
+    this.checklistNext.set(null);
+    dialog.showModal();
+    void this.loadChecklistHistory();
+  }
 
+  protected async loadChecklistHistory(): Promise<void> {
+    const driver = this.checklistDriver();
+    if (!driver) {
+      return;
+    }
+
+    const request = ++this.checklistRequest;
+    this.checklistLoading.set(true);
+    this.checklistError.set(null);
     try {
-      this.driverSuccess.set(await this.supervisorService.createDriver(this.driver));
-      this.driver = {
-        fullName: '',
-        cpf: '',
-        cnh: '',
-        cnhExpiryDate: '',
-        username: '',
-        password: '',
-        operator: '',
-      };
-      await this.loadOperationalData();
+      const page = await this.supervisorService.listDriverChecklists(driver.id, this.checklistNext());
+      if (request === this.checklistRequest) {
+        this.checklistHistory.update((history) => [...history, ...page.checklists]);
+        this.checklistNext.set(page.nextBefore);
+        this.totalPickups.set(page.totalPickups);
+      }
     } catch (error) {
-      this.error.set(this.errorMessage(error, 'Nao foi possivel cadastrar o motorista.'));
+      if (request === this.checklistRequest) {
+        this.checklistError.set(error instanceof Error ? error.message : 'Não foi possível carregar os checklists.');
+      }
+    } finally {
+      if (request === this.checklistRequest) {
+        this.checklistLoading.set(false);
+      }
+    }
+  }
+
+  protected toggleChecklistPhotos(id: number): void {
+    const isOpen = this.photoChecklist() === id;
+    this.closeChecklistPhotos();
+    this.photoChecklist.set(isOpen ? null : id);
+  }
+
+  protected closeChecklistPhotos(): void {
+    this.clearChecklistPhoto();
+    this.photoChecklist.set(null);
+  }
+
+  protected async viewChecklistPhoto(id: number, stage: 'departure' | 'return', photo: string): Promise<void> {
+    const driver = this.checklistDriver();
+    if (!driver) {
+      return;
+    }
+    this.clearChecklistPhoto();
+    const request = this.checklistPhotoRequest;
+    this.checklistPhotoLabel.set(this.checklistPhotoNames[photo] ?? photo);
+    this.checklistPhotoLoading.set(true);
+    try {
+      const blob = await this.supervisorService.loadChecklistPhoto(driver.id, id, stage, photo);
+      if (request === this.checklistPhotoRequest) {
+        this.checklistPhotoUrl.set(URL.createObjectURL(blob));
+      }
+    } catch (error) {
+      if (request === this.checklistPhotoRequest) {
+        this.checklistPhotoError.set(error instanceof Error ? error.message : 'Não foi possível abrir a foto.');
+      }
+    } finally {
+      if (request === this.checklistPhotoRequest) {
+        this.checklistPhotoLoading.set(false);
+      }
+    }
+  }
+
+  private clearChecklistPhoto(): void {
+    ++this.checklistPhotoRequest;
+    const url = this.checklistPhotoUrl();
+    if (url) {
+      URL.revokeObjectURL(url);
+    }
+    this.checklistPhotoUrl.set(null);
+    this.checklistPhotoError.set(null);
+    this.checklistPhotoLoading.set(false);
+  }
+
+  protected openRegistrationForm(dialog: HTMLDialogElement): void {
+    this.registrationError.set(null);
+    dialog.showModal();
+  }
+
+  protected openDriverCreation(dialog: HTMLDialogElement, photoInput: HTMLInputElement): void {
+    if (this.editingDriverId !== null) {
+      this.driver = this.emptyDriver();
+      this.driverPhoto = null;
+      photoInput.value = '';
+      this.editingDriverId = null;
+    }
+    this.openRegistrationForm(dialog);
+  }
+
+  protected async openDriverEdit(id: number, dialog: HTMLDialogElement, photoInput: HTMLInputElement): Promise<void> {
+    this.error.set(null);
+    this.loading.set(true);
+    try {
+      const driver = await this.supervisorService.loadDriver(id);
+      if (!dialog.isConnected) {
+        return;
+      }
+
+      this.driver = driver;
+      this.driverPhoto = null;
+      photoInput.value = '';
+      this.editingDriverId = id;
+      this.openRegistrationForm(dialog);
+    } catch (error) {
+      this.error.set(this.errorMessage(error, 'Não foi possível abrir o cadastro do motorista.'));
     } finally {
       this.loading.set(false);
     }
   }
 
-  protected async createVehicle(): Promise<void> {
-    this.error.set(null);
+  protected selectDriverPhoto(input: HTMLInputElement): void {
+    this.driverPhoto = input.files?.item(0) ?? null;
+    this.registrationError.set(null);
+    if (this.driverPhoto && this.driverPhoto.size > 2 * 1024 * 1024) {
+      this.driverPhoto = null;
+      input.value = '';
+      this.registrationError.set('A foto de perfil deve ter até 2 MB.');
+    }
+  }
+
+  protected async saveDriver(dialog: HTMLDialogElement, photoInput: HTMLInputElement): Promise<void> {
+    this.registrationError.set(null);
+    this.driverSuccess.set(null);
+    this.loading.set(true);
+
+    try {
+      this.driverSuccess.set(await this.supervisorService.saveDriver(this.driver, this.editingDriverId, this.driverPhoto));
+      this.driver = this.emptyDriver();
+      this.driverPhoto = null;
+      photoInput.value = '';
+      this.editingDriverId = null;
+      dialog.close();
+      await this.loadOperationalData();
+    } catch (error) {
+      this.registrationError.set(this.errorMessage(error, 'Não foi possível salvar os dados do motorista.'));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private emptyDriver(): DriverRegistration {
+    return { fullName: '', cpf: '', cnh: '', cnhExpiryDate: '', username: '', password: '', operator: '' };
+  }
+
+  protected async createVehicle(dialog: HTMLDialogElement): Promise<void> {
+    this.registrationError.set(null);
     this.vehicleSuccess.set(null);
     this.loading.set(true);
 
@@ -186,9 +351,10 @@ export class App implements OnDestroy, OnInit {
         operationalStatus: 'Ativo',
         operator: '',
       };
+      dialog.close();
       await this.loadOperationalData();
     } catch (error) {
-      this.error.set(this.errorMessage(error, 'Nao foi possivel cadastrar o veiculo.'));
+      this.registrationError.set(this.errorMessage(error, 'Não foi possível cadastrar o veículo.'));
     } finally {
       this.loading.set(false);
     }
@@ -205,7 +371,7 @@ export class App implements OnDestroy, OnInit {
     this.view = 'login';
   }
 
-  protected showTab(tab: 'drivers' | 'vehicles'): void {
+  protected showTab(tab: 'monitor' | 'drivers' | 'vehicles'): void {
     this.activeTab.set(tab);
   }
 
@@ -229,6 +395,8 @@ export class App implements OnDestroy, OnInit {
       ]);
       this.drivers.set(drivers);
       this.vehicles.set(vehicles);
+      this.monitorUpdatedAt.set(new Date());
+      this.presenceError.set(null);
     } catch (error) {
       this.dataError.set(this.errorMessage(error, 'Nao foi possivel carregar motoristas e veiculos.'));
     } finally {
@@ -256,6 +424,7 @@ export class App implements OnDestroy, OnInit {
       this.supervisorService.listDrivers()
         .then((drivers) => {
           this.drivers.set(drivers);
+          this.monitorUpdatedAt.set(new Date());
           this.presenceError.set(null);
         })
         .catch((error: unknown) => {
