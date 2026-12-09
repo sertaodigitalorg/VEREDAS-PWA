@@ -76,3 +76,8 @@ Os logins de motorista e supervisor exibem **Secretaria Municipal de Saúde** co
 ## Publicacao
 
 Cada app e independente e pode ser publicada separadamente.
+## Instalação pelo navegador
+
+O Hub e os apps Aluno, Motorista, Supervisor e Paciente têm identidades de instalação próprias, com a marca VEREDAS e abertura em janela independente. Em computador e Android, use a opção **Instalar app** do navegador quando disponível. No iPhone e no iPad, abra no Safari e selecione **Compartilhar → Adicionar à Tela de Início**. Ative **Abrir como App da Web** nas versões que exibem essa opção.
+
+O ambiente publicado deve servir cada app e sua API por HTTPS, com as origens autorizadas configuradas no Core. A instalação mantém as mesmas exigências de autenticação e conectividade do acesso pelo navegador.
