@@ -2,6 +2,8 @@
 
 Repositorio dedicado aos canais web/PWA do ecossistema VEREDAS.
 
+[Governança de contribuições](docs/governanca-contribuicoes.md)
+
 ## Aplicacoes
 
 - hub: entrada central dos apps PWA
