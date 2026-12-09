@@ -162,6 +162,26 @@
     </section>
     <section class="panel" *ngIf="dataLoading()" role="status">Carregando motoristas e veículos...</section>
 
+      <dialog #gpsDialog class="panel registration-dialog" aria-labelledby="gps-dialog-title" (close)="closeDriverGps()">
+        <div class="panel-heading">
+          <h2 id="gps-dialog-title">GPS de {{ gpsDriver()?.fullName }}</h2>
+          <button class="secondary-button" type="button" (click)="gpsDialog.close()">Fechar</button>
+        </div>
+        <p *ngIf="gpsStatus()" role="status">{{ gpsStatus() }}</p>
+        <ng-container *ngIf="gpsLocation() as location">
+          <p><strong>Veículo {{ location.plate }}</strong></p>
+          <p>Última posição recebida em {{ location.updatedAt | date:'dd/MM/yyyy HH:mm:ss' }}. Precisão aproximada de {{ location.accuracy | number:'1.0-0' }} m.</p>
+          <p *ngIf="location.accuracy > 50" class="checklist-pending">Localização aproximada. O veículo pode estar fora do ponto indicado no mapa.</p>
+          <p *ngIf="location.heading != null; else noGpsDirection">
+            Direção no último ponto: <strong>{{ gpsDirection(location.heading) }}</strong> ({{ location.heading | number:'1.0-0' }}°).
+          </p>
+          <ng-template #noGpsDirection><p>Direção do movimento indisponível.</p></ng-template>
+          <p *ngIf="location.stale" class="checklist-pending" role="status">Posição desatualizada.</p>
+          <a [href]="'https://www.google.com/maps/search/?api=1&query=' + location.latitude + ',' + location.longitude"
+            target="_blank" rel="noopener noreferrer">Abrir posição no Google Maps</a>
+        </ng-container>
+      </dialog>
+
       <dialog #checklistDialog class="panel registration-dialog" aria-labelledby="checklist-dialog-title" (close)="closeChecklistPhotos()">
         <div class="panel-heading">
           <h2 id="checklist-dialog-title">Checklists de {{ checklistDriver()?.fullName }}</h2>
@@ -228,6 +248,16 @@
         <p class="panel-error" *ngIf="presenceError() as message" role="alert">{{ message }}</p>
       </section>
 
+      <section class="panel data-panel" *ngIf="gpsAlerts().length" aria-labelledby="gps-alerts-heading">
+        <h2 id="gps-alerts-heading">Alertas de GPS</h2>
+        <ul>
+          <li *ngFor="let item of gpsAlerts()">
+            <button class="driver-history-link" type="button" (click)="openDriverGps(item, gpsDialog)">{{ item.fullName }}</button>
+            · {{ item.latestChecklist?.plate }} · {{ item.gpsAlert === 'paused' ? 'GPS pausado pelo motorista' : 'GPS sem atualização' }}
+          </li>
+        </ul>
+      </section>
+
       <section class="panel data-panel" aria-labelledby="monitor-drivers-heading">
         <div class="panel-heading">
           <h2 id="monitor-drivers-heading">Situação dos motoristas</h2>
@@ -242,7 +272,7 @@
         </div>
         <div class="monitor-table" *ngIf="monitoredDrivers().length; else noMonitorDrivers">
           <table>
-            <thead><tr><th scope="col">Motorista</th><th scope="col">Presença</th><th scope="col">Veículo</th><th scope="col">Último checklist</th></tr></thead>
+            <thead><tr><th scope="col">Motorista</th><th scope="col">Presença</th><th scope="col">Veículo</th><th scope="col">Último checklist</th><th scope="col">Localização</th></tr></thead>
             <tbody>
               <tr *ngFor="let item of monitoredDrivers()">
                 <th scope="row">
@@ -268,6 +298,8 @@
                   </ng-container>
                   <ng-template #noMonitorChecklist>Sem checklist</ng-template>
                 </td>
+                <td><button class="secondary-button" type="button" aria-haspopup="dialog" [attr.aria-label]="'GPS de ' + item.fullName"
+                  (click)="openDriverGps(item, gpsDialog)">GPS</button></td>
               </tr>
             </tbody>
           </table>
@@ -306,6 +338,7 @@
                 — {{ item.currentVehicle.model }}
               </small>
               <small *ngIf="!item.currentVehicle">Veículo atual: não informado</small>
+              <small class="checklist-pending" *ngIf="item.gpsAlert">{{ item.gpsAlert === 'paused' ? 'GPS pausado pelo motorista' : 'GPS sem atualização' }}</small>
               <div class="checklist-summary" *ngIf="item.latestChecklist as checklist">
                 <small class="checklist-ok">Checklist de saída OK · {{ checklist.plate }} · {{ checklist.departureAt | date:'dd/MM HH:mm' }}</small>
                 <small class="checklist-ok" *ngIf="checklist.returnedAt as returnedAt">
@@ -318,6 +351,8 @@
               <span class="record-status" [class.driver-active]="item.status === 'Ativo'" [class.driver-inactive]="item.status !== 'Ativo'">
                 {{ item.status }} · {{ item.isOnline ? 'Online' : 'Offline' }}
               </span>
+              <button class="secondary-button" type="button" aria-haspopup="dialog" [attr.aria-label]="'GPS de ' + item.fullName"
+                (click)="openDriverGps(item, gpsDialog)">GPS</button>
               <button class="secondary-button" type="button" aria-haspopup="dialog" [attr.aria-label]="'Editar ' + item.fullName" (click)="openDriverEdit(item.id, driverDialog, driverPhotoInput)" [disabled]="loading()">Editar</button>
             </div>
           </article>
