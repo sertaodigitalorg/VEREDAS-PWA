@@ -3,15 +3,26 @@ import { Injectable } from '@angular/core';
 const CORE_URL = 'http://localhost:8000';
 const SUPERVISOR_API_URL = `${CORE_URL}/api/v1/supervisor`;
 export const SUPERVISOR_LOGIN_LOGO_URL = `${CORE_URL}/pt_BR/supervisor-login/logo`;
-const TOKEN_STORAGE_KEY = 'veredas-supervisor-token';
+export const IS_MANAGER_PORTAL = document.documentElement.dataset['portal'] === 'manager';
+const TOKEN_STORAGE_KEY = IS_MANAGER_PORTAL ? 'veredas-manager-token' : 'veredas-supervisor-token';
 
 export interface SupervisorIdentity {
+  isManager?: boolean;
   id: number;
   fullName: string;
   username: string;
 }
 
+export interface ManagementPerson {
+  id: number;
+  name: string;
+  username: string;
+}
+
+export type ManagementKind = 'drivers' | 'invites' | 'supervisors';
+
 export interface SupervisorRegistration {
+  jobTitle?: string;
   fullName: string;
   cpf: string;
   phone: string;
@@ -262,6 +273,24 @@ export class SupervisorService {
     }
 
     return payload.drivers;
+  }
+
+  async loadManagement(): Promise<{ invites: ManagementPerson[]; supervisors: ManagementPerson[] }> {
+    const response = await fetch(`${SUPERVISOR_API_URL}/drivers/management`, {
+      headers: { Authorization: `Bearer ${this.getToken()}` },
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(this.message(body, 'Não foi possível carregar a gestão.'));
+    return body;
+  }
+
+  async decide(kind: ManagementKind, id: number, decision: 'approve' | 'remove'): Promise<string> {
+    const response = await fetch(`${SUPERVISOR_API_URL}/drivers/management/${kind}/${id}/${decision}`, {
+      method: 'POST', headers: { Authorization: `Bearer ${this.getToken()}` },
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(this.message(body, 'Não foi possível registrar a decisão.'));
+    return this.message(body, 'Decisão registrada.');
   }
 
   async loadDriverLocation(id: number): Promise<{ location: DriverLocation | null; alert: SupervisorDriver['gpsAlert'] }> {
