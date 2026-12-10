@@ -3,7 +3,7 @@
     <div>
       <h1>Secretaria Municipal de Saúde</h1>
       <p class="eyebrow">{{ title }}</p>
-      <p class="subtitle">Acesso liberado pela central após aprovação do cadastro.</p>
+      <p class="subtitle">{{ managerPortal ? 'Acesso liberado após aprovação do cadastro pela administração.' : 'Acesso liberado após aprovação do cadastro pelo gestor.' }}</p>
     </div>
     <img
       [src]="loginLogoUrl()"
@@ -44,7 +44,7 @@
 
     <button class="primary-button" type="submit" [disabled]="loading()">Entrar</button>
     <p class="login-hint">O acesso so funciona depois da aprovacao da central.</p>
-    <button class="text-button" type="button" (click)="showRegistration()">Solicitar cadastro como supervisor</button>
+    <button class="text-button" type="button" (click)="showRegistration()">{{ managerPortal ? "Solicitar cadastro como gestor" : "Solicitar cadastro como supervisor" }}</button>
   </form>
 
   <form class="panel auth-form" *ngIf="!loading() && !supervisor() && view === 'register'" (ngSubmit)="register()">
@@ -59,6 +59,19 @@
       maxlength="255"
       required
     />
+
+    <ng-container *ngIf="managerPortal">
+      <label for="registration-job-title">Função</label>
+      <input
+        id="registration-job-title"
+        name="jobTitle"
+        type="text"
+        autocomplete="organization-title"
+        [(ngModel)]="registration.jobTitle"
+        maxlength="120"
+        required
+      />
+    </ng-container>
 
     <label for="registration-cpf">CPF</label>
     <input
@@ -122,7 +135,7 @@
   <ng-container *ngIf="supervisor() as currentSupervisor">
     <section class="hero supervisor-hero">
       <div>
-        <p class="eyebrow">area do supervisor</p>
+        <p class="eyebrow">{{ currentSupervisor.isManager ? 'Área do Gestor' : 'Área do Supervisor' }}</p>
         <h1>Ola, {{ currentSupervisor.fullName }}</h1>
         <p class="subtitle">Usuario: {{ currentSupervisor.username }}</p>
       </div>
@@ -132,6 +145,9 @@
     <section class="panel panel-success" *ngIf="driverSuccess() as message" role="status">{{ message }}</section>
 
     <nav class="section-tabs" aria-label="Seções da área do supervisor">
+      <button *ngIf="currentSupervisor.isManager" class="tab-button" type="button"
+        [class.selected]="activeTab() === 'management'" [attr.aria-pressed]="activeTab() === 'management'"
+        (click)="showTab('management')">Gestão de acessos</button>
       <button class="tab-button" type="button" [class.selected]="activeTab() === 'monitor'"
         [attr.aria-pressed]="activeTab() === 'monitor'" (click)="showTab('monitor')">Monitoramento</button>
       <button
@@ -161,6 +177,33 @@
       </button>
     </section>
     <section class="panel" *ngIf="dataLoading()" role="status">Carregando motoristas e veículos...</section>
+
+    <section class="panel" *ngIf="currentSupervisor.isManager && managementStatus()" role="status">{{ managementStatus() }}</section>
+    <section class="panel panel-error" *ngIf="currentSupervisor.isManager && managementError()" role="alert">{{ managementError() }}</section>
+    <section class="panel data-panel" *ngIf="currentSupervisor.isManager && activeTab() === 'management'">
+      <div class="panel-heading">
+        <h2>Gestão de acessos</h2>
+        <button class="secondary-button" type="button" (click)="refreshManagement()" [disabled]="managementBusy()">Atualizar</button>
+      </div>
+      <h3>Solicitações de supervisor</h3>
+      <p *ngIf="!managementBusy() && !invites().length">Nenhuma solicitação pendente.</p>
+      <article class="record-card" *ngFor="let invite of invites()">
+        <div><strong>{{ invite.name }}</strong><small>{{ invite.username }}</small></div>
+        <div class="registration-actions">
+          <button class="primary-button" type="button" [disabled]="managementBusy()" (click)="decideAccess('invites', invite.id, invite.name, 'approve')">Aprovar</button>
+          <button class="secondary-button" type="button" [disabled]="managementBusy()" (click)="decideAccess('invites', invite.id, invite.name, 'remove')">Recusar</button>
+        </div>
+      </article>
+      <h3>Supervisores ativos</h3>
+      <p *ngIf="!managementBusy() && !supervisorRecords().length">Nenhum supervisor ativo.</p>
+      <article class="record-card" *ngFor="let item of supervisorRecords()">
+        <div><strong>{{ item.name }}</strong><small>{{ item.username }}</small></div>
+        <button class="secondary-button" type="button" [disabled]="managementBusy()"
+          (click)="decideAccess('supervisors', item.id, item.name, 'remove')">Remover acesso</button>
+      </article>
+      <h3>Motoristas pendentes</h3>
+      <p>Abra a aba <button class="driver-history-link" type="button" (click)="showTab('drivers')">Motoristas</button> para aprovar ou remover acessos.</p>
+    </section>
 
       <dialog #gpsDialog class="panel registration-dialog" aria-labelledby="gps-dialog-title" (close)="closeDriverGps()">
         <div class="panel-heading">
@@ -320,7 +363,7 @@
               Atualizar
             </button>
             <button class="primary-button" type="button" aria-haspopup="dialog" (click)="openDriverCreation(driverDialog, driverPhotoInput)" [disabled]="loading()">
-              Cadastrar motorista
+              {{ currentSupervisor.isManager ? 'Cadastrar motorista' : 'Solicitar cadastro' }}
             </button>
           </div>
         </div>
@@ -354,6 +397,10 @@
               <button class="secondary-button" type="button" aria-haspopup="dialog" [attr.aria-label]="'GPS de ' + item.fullName"
                 (click)="openDriverGps(item, gpsDialog)">GPS</button>
               <button class="secondary-button" type="button" aria-haspopup="dialog" [attr.aria-label]="'Editar ' + item.fullName" (click)="openDriverEdit(item.id, driverDialog, driverPhotoInput)" [disabled]="loading()">Editar</button>
+              <button *ngIf="currentSupervisor.isManager && item.status === 'Pendente'" class="primary-button" type="button"
+                [disabled]="managementBusy()" (click)="decideAccess('drivers', item.id, item.fullName, 'approve')">Aprovar motorista</button>
+              <button *ngIf="currentSupervisor.isManager && item.status !== 'Inativo'" class="secondary-button" type="button"
+                [disabled]="managementBusy()" (click)="decideAccess('drivers', item.id, item.fullName, 'remove')">Remover acesso</button>
             </div>
           </article>
         </div>
