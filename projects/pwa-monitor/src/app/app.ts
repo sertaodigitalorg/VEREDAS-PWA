@@ -6,6 +6,9 @@ import {
   SUPERVISOR_LOGIN_LOGO_URL,
   DriverChecklist,
   DriverLocation,
+  ManagementKind,
+  ManagementPerson,
+  IS_MANAGER_PORTAL,
   DriverRegistration,
   SupervisorDriver,
   SupervisorIdentity,
@@ -22,7 +25,8 @@ import {
   styleUrl: './app.css',
 })
 export class App implements OnDestroy, OnInit {
-  protected readonly title = 'PWA Supervisor';
+  protected readonly managerPortal = IS_MANAGER_PORTAL;
+  protected readonly title = this.managerPortal ? 'Portal do Gestor' : 'Portal do Supervisor';
   protected readonly loginLogoUrl = signal(SUPERVISOR_LOGIN_LOGO_URL);
   protected readonly supervisor = signal<SupervisorIdentity | null>(null);
   protected readonly context = signal<ResolvedRoleContext | null>(null);
@@ -38,7 +42,12 @@ export class App implements OnDestroy, OnInit {
   protected readonly dataLoading = signal(false);
   protected readonly drivers = signal<SupervisorDriver[]>([]);
   protected readonly vehicles = signal<SupervisorVehicle[]>([]);
-  protected readonly activeTab = signal<'monitor' | 'drivers' | 'vehicles'>('monitor');
+  protected readonly activeTab = signal<'monitor' | 'drivers' | 'vehicles' | 'management'>('monitor');
+  protected readonly invites = signal<ManagementPerson[]>([]);
+  protected readonly supervisorRecords = signal<ManagementPerson[]>([]);
+  protected readonly managementBusy = signal(false);
+  protected readonly managementError = signal('');
+  protected readonly managementStatus = signal('');
   protected readonly monitorFilter = signal<'all' | 'pending' | 'online'>('all');
   protected readonly onlineCount = computed(() => this.drivers().filter((driver) => driver.isOnline).length);
   protected readonly pendingReturns = computed(() => this.drivers().filter((driver) => driver.latestChecklist && !driver.latestChecklist.returnedAt).length);
@@ -423,8 +432,42 @@ export class App implements OnDestroy, OnInit {
     this.view = 'login';
   }
 
-  protected showTab(tab: 'monitor' | 'drivers' | 'vehicles'): void {
+  protected showTab(tab: 'monitor' | 'drivers' | 'vehicles' | 'management'): void {
     this.activeTab.set(tab);
+    if (tab === 'management') void this.refreshManagement();
+  }
+
+  protected async refreshManagement(): Promise<void> {
+    if (!this.supervisor()?.isManager || this.managementBusy()) return;
+    this.managementBusy.set(true);
+    this.managementError.set('');
+    try {
+      const { invites, supervisors } = await this.supervisorService.loadManagement();
+      this.invites.set(invites);
+      this.supervisorRecords.set(supervisors);
+    } catch (error) {
+      this.managementError.set(this.errorMessage(error, 'Não foi possível carregar a gestão.'));
+    } finally {
+      this.managementBusy.set(false);
+    }
+  }
+
+  protected async decideAccess(kind: ManagementKind, id: number, name: string, decision: 'approve' | 'remove'): Promise<void> {
+    if (!this.supervisor()?.isManager || this.managementBusy()) return;
+    if (decision === 'remove' && !window.confirm(`Remover o acesso de ${name}?`)) return;
+    this.managementBusy.set(true);
+    this.managementError.set('');
+    this.managementStatus.set('');
+    try {
+      this.managementStatus.set(await this.supervisorService.decide(kind, id, decision));
+      if (kind === 'drivers') await this.loadOperationalData();
+    } catch (error) {
+      this.managementError.set(this.errorMessage(error, 'Não foi possível registrar a decisão.'));
+      return;
+    } finally {
+      this.managementBusy.set(false);
+    }
+    if (kind !== 'drivers') await this.refreshManagement();
   }
 
   protected async reloadOperationalData(): Promise<void> {

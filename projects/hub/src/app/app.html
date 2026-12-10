@@ -18,9 +18,10 @@
       </span>
       <span class="badge neutral">{{ hub.strategy }}</span>
     </section>
+  </ng-container>
 
-    <section class="panel cards">
-      <article class="card" *ngFor="let item of hub.items">
+  <section class="panel cards" aria-label="Aplicativos do VEREDAS">
+      <article class="card" *ngFor="let item of status()?.items">
         <p class="card-eyebrow">{{ item.role }}</p>
         <h2>{{ roleLabel(item.role) }}</h2>
         <p>{{ item.description }}</p>
@@ -29,6 +30,12 @@
           <a [href]="item.webContext" target="_blank" rel="noreferrer" class="secondary">Contexto web</a>
         </div>
       </article>
-    </section>
-  </ng-container>
+      <article class="card">
+        <h2>Portal do Gestor</h2>
+        <p>Monitore a operação e gerencie os acessos de motoristas e supervisores.</p>
+        <div class="actions">
+          <a href="http://localhost:4405/" target="_blank" rel="noreferrer">Acessar Portal do Gestor</a>
+        </div>
+      </article>
+  </section>
 </main>
