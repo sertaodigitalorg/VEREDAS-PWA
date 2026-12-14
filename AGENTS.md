@@ -18,6 +18,10 @@ PWA: Angular e aplicações por perfil. Leia README, Makefile, projetos e biblio
 - Não exponha credenciais, fotos, GPS ou dados pessoais reais; use fixtures sintéticas. Identificadores físicos não são autenticação.
 - Execute Cross-Layer Impact Check; sincronize fontes autorizadas ou registre Prompt Handoff/PENDING_SYNC. Preserve contratos e documente mudanças.
 
-## DoD e gate local — VEREDAS#83
+## Definition of Done e gate local — VEREDAS#83
 
-Aplicar a política institucional em https://github.com/sertaodigitalorg/VEREDAS/blob/chore/issue-83-governanca-dod-gate-local/docs/definition-of-done-gate-local.md (fonte técnica no Workspace; verificar versão aprovada). Para mudanças de software, registrar testes unitários e funcionais **locais** e demais verificações conforme impacto, no SHA exato, com comandos, ambiente, resultados e evidências sanitizadas. Falha, skip ou teste não executado não é PASS. Para documentação pura, justificar N/A e validar a documentação. Atualizar documentações/manuais/ADRs/notas e checar impactos entre Core, PWA, Edge e Workspace; marcar PENDING_SYNC no Acervo/GPT_SOURCE/Source Pack se não confirmado. Branch de trabalho `<tipo>/issue-<numero>-<descricao>` para PR em community; revisão, CI e homologação mantêm suas aprovações separadas. Nenhum deploy/merge automático.
+Aplique a política [VEREDAS#83](https://github.com/sertaodigitalorg/VEREDAS/issues/83), cujo caminho canônico no Workspace é `docs/definition-of-done-gate-local.md`. Para toda entrega em desenvolvimento, use branch `<tipo>/issue-<numero>-<descricao>` e PR para `community` com `Issues: sertaodigitalorg/VEREDAS#<numero>` e `Refs sertaodigitalorg/VEREDAS#<numero>`.
+
+Alterações de software exigem testes unitários e funcionais locais no SHA exato e verificações adicionais conforme impacto. Registre ambiente, comandos, resultados e evidências sanitizadas. Falha, skip ou teste não executado não é PASS. Para documentação pura, valide os documentos e justifique N/A.
+
+Atualize documentação, manuais, ADRs, notas e conhecimento conforme impacto; registre links/versões ou N/A. Confira impacto cruzado e marque PENDING_SYNC quando Acervo, GPT_SOURCE ou Source Pack não puderem ser confirmados. CI, revisão, homologação e publicação são aprovações distintas: não faça merge ou deploy automaticamente.

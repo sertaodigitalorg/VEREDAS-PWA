@@ -19,9 +19,9 @@ Digitais do VEREDAS; `main` exige duas.
 
 ## Branches de trabalho
 
-Use nomes curtos e descritivos, com um prefixo compatível com a mudança, por
-exemplo: `feat/sincronizacao-segura`, `fix/retry-outbox`, `docs/operacao-offline`
-ou `chore/atualizar-dependencias`.
+Use o padrão `<tipo>/issue-<numero>-<descricao>`, em minúsculas, sem acentos,
+por exemplo: `feat/issue-42-sincronizacao-segura`,
+`fix/issue-18-retry-outbox` ou `docs/issue-25-operacao-offline`.
 
 Branches de trabalho não são ambientes nem referências de publicação. Depois do
 merge, podem ser removidas; `community`, `integration` e `main` não podem.
@@ -72,4 +72,26 @@ as fontes autorizadas aplicáveis.
 
 ## Definition of Done e gate local (#83)
 
-A [política central no Workspace](https://github.com/sertaodigitalorg/VEREDAS/blob/chore/issue-83-governanca-dod-gate-local/docs/definition-of-done-gate-local.md) vale para novas issues e entregas ainda em desenvolvimento, sem reabrir automaticamente entregas encerradas. Antes de considerar um PR pronto para homologação, exigir gate local com testes **unitários e funcionais** de software, testes complementares por impacto, cenários positivos/negativos, SHA/ambiente/comandos/resultados e evidências sanitizadas. Falha, skip e não execução não configuram PASS. Documentação pura deve validar referências e justificar N/A de testes de software. Atualizar manuais/documentação/ADRs/notas/conhecimento com links e versões, indicando PENDING_SYNC para fontes inacessíveis. PR de trabalho usa branch `<tipo>/issue-<numero>-<descricao>` originada de community; título identifica número e nome da issue central, corpo traz `Issues: sertaodigitalorg/VEREDAS#<numero>` e `Refs sertaodigitalorg/VEREDAS#<numero>`. Gate pré-publicação não substitui revisões/CI, não exige deploy prévio e não altera a regra #45 de reutilização da issue `Publicação:` nas promoções.
+A política [VEREDAS#83](https://github.com/sertaodigitalorg/VEREDAS/issues/83),
+no caminho canônico `docs/definition-of-done-gate-local.md` do Workspace, vale
+para novas issues e entregas ainda em desenvolvimento, sem reabrir
+automaticamente entregas encerradas.
+
+Antes de encaminhar homologação, execute o gate local. Alterações de software
+exigem testes unitários e funcionais locais no SHA exato, além de regressão,
+integração, segurança, migração, build, offline e hardware conforme impacto.
+Registre ambiente, comandos, resultados e evidências sanitizadas; valide cenários
+positivos e negativos. Falha, skip ou não execução não é PASS. Entrega somente
+documental usa N/A justificado e exige validação documental.
+
+Atualize documentação técnica/funcional, manuais, ADRs, notas e conhecimento
+conforme impacto, com links e versões ou N/A por classe. Registre PENDING_SYNC
+se Acervo, GPT_SOURCE ou Source Pack não puderem ser confirmados. PR de trabalho
+parte de `community`, usa `<tipo>/issue-<numero>-<descricao>`, identifica a
+issue no título e traz `Issues: sertaodigitalorg/VEREDAS#<numero>` e
+`Refs sertaodigitalorg/VEREDAS#<numero>`.
+
+Gate local, CI, revisão e homologação são aprovações separadas. O gate não exige
+deploy prévio nem valida HTTPS antes da publicação; essa validação ocorre
+pós-publicação. A regra #45 de reutilizar a issue `Publicação:` nas promoções
+permanece.

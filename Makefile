@@ -1,7 +1,10 @@
 DC := docker compose
 
-.PHONY: up down up-all down-all restart-all status logs \
+.PHONY: docs-check up down up-all down-all restart-all status logs \
 	up-hub down-hub up-portal-aluno down-portal-aluno up-pwa-motorista down-pwa-motorista up-pwa-monitor down-pwa-monitor up-pwa-paciente down-pwa-paciente
+
+docs-check:
+	npm run docs:check
 
 up: up-all
 
