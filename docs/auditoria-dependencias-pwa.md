@@ -64,6 +64,6 @@ Advisories de `tar` na proposta: GHSA-25mm-r35j-6hgm, GHSA-mhqm-9wj8-w7r4, GHSA-
 
 O [SBOM CycloneDX 1.5](sbom-dependencias-pwa.cdx.json) foi gerado com `npm sbom --sbom-format cyclonedx --package-lock-only` sobre o lockfile proposto e contém 693 componentes.
 
-- SHA-256 de `package-lock.json`: `3f1b4ff761054b3a7608308dd2528b6c8202639939d3e77b741638d7d799aa45`.
-- SHA-256 do SBOM: `e1a46fd2291f8d70e04677086230ae62cedded7e469c591d0bfc723c7b5e02ca`.
+- SHA-256 do `package-lock.json` versionado (LF): `7feb5e1192dbff5f211a09a3487f548bf1823e1bec1fca2192ced5fb36887447`. A cópia auditada em Windows tinha CRLF e hash `3f1b4ff761054b3a7608308dd2528b6c8202639939d3e77b741638d7d799aa45`; a normalização Git altera os bytes, não o conteúdo JSON.
+- SHA-256 do SBOM versionado (LF): `e1a46fd2291f8d70e04677086230ae62cedded7e469c591d0bfc723c7b5e02ca`. Conversões de fim de linha no checkout também alteram os hashes.
 - Repetir com `npm audit --json`, `npm audit --omit=dev --json` e `npm sbom --sbom-format cyclonedx --package-lock-only`; os resultados dependem do estado do registro no momento da consulta.
