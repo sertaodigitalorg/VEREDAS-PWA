@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
+import { getCoreAppUrl } from 'pwa-shell';
 
-const CORE_URL = 'http://localhost:8000';
+const CORE_URL = getCoreAppUrl();
 const SUPERVISOR_API_URL = `${CORE_URL}/api/v1/supervisor`;
 export const SUPERVISOR_LOGIN_LOGO_URL = `${CORE_URL}/pt_BR/supervisor-login/logo`;
 export const IS_MANAGER_PORTAL = document.documentElement.dataset['portal'] === 'manager';

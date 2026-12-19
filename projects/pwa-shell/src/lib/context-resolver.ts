@@ -8,10 +8,31 @@ import {
   WebRoleContext,
 } from './context-types';
 
+interface BrowserLocation {
+  hostname: string;
+  origin: string;
+  port: string;
+  protocol: string;
+}
+
+const LOCAL_PWA_PORTS = new Set(['4400', '4401', '4402', '4403', '4404', '4405']);
+
+export function isLocalPwaDevelopment(location: BrowserLocation = window.location): boolean {
+  return (
+    location.protocol === 'http:' &&
+    (location.hostname === 'localhost' || location.hostname === '127.0.0.1') &&
+    LOCAL_PWA_PORTS.has(location.port)
+  );
+}
+
+export function getCoreAppUrl(location: BrowserLocation = window.location): string {
+  return isLocalPwaDevelopment(location) ? 'http://localhost:8000' : location.origin;
+}
+
 const DEFAULT_ENDPOINTS: ResolverEndpoints = {
   edgeContextUrl: 'http://localhost:9080/api/v1/context',
-  webHubUrl: 'http://localhost:8000/api/v1/pwa/hub',
-  webRoleContextBaseUrl: 'http://localhost:8000/api/v1/pwa/context',
+  webHubUrl: `${getCoreAppUrl()}/api/v1/pwa/hub`,
+  webRoleContextBaseUrl: `${getCoreAppUrl()}/api/v1/pwa/context`,
 };
 
 const ROLE_PORT_MAP: Record<PwaRole, string> = {
@@ -19,6 +40,13 @@ const ROLE_PORT_MAP: Record<PwaRole, string> = {
   motorista: '4402',
   monitor: '4403',
   paciente: '4404',
+};
+
+const ROLE_PATH_MAP: Record<PwaRole, string> = {
+  aluno: '/canais/aluno/',
+  motorista: '/canais/motorista/',
+  monitor: '/canais/supervisor/',
+  paciente: '/canais/paciente/',
 };
 
 async function fetchJson<T>(url: string, timeoutMs = 3000): Promise<T> {
@@ -163,12 +191,24 @@ export async function resolveRoleContext(
   };
 }
 
-export function getRoleAppUrl(role: PwaRole): string {
-  return `http://localhost:${ROLE_PORT_MAP[role]}`;
+export function getRoleAppUrl(role: PwaRole, location: BrowserLocation = window.location): string {
+  if (isLocalPwaDevelopment(location)) {
+    return `http://localhost:${ROLE_PORT_MAP[role]}`;
+  }
+
+  return new URL(ROLE_PATH_MAP[role], location.origin).toString();
 }
 
-export function getHubAppUrl(): string {
-  return 'http://localhost:4400';
+export function getHubAppUrl(location: BrowserLocation = window.location): string {
+  return isLocalPwaDevelopment(location)
+    ? 'http://localhost:4400'
+    : new URL('/canais/hub/', location.origin).toString();
+}
+
+export function getManagerAppUrl(location: BrowserLocation = window.location): string {
+  return isLocalPwaDevelopment(location)
+    ? 'http://localhost:4405/'
+    : new URL('/canais/gestor/', location.origin).toString();
 }
 
 export function getRoleLabel(role: PwaRole): string {
