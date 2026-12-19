@@ -78,6 +78,17 @@ Os logins de motorista e supervisor exibem **Secretaria Municipal de Saúde** co
 ## Publicacao
 
 Cada app e independente e pode ser publicada separadamente.
+
+## Área do Gestor
+
+O **Portal do Gestor** roda na porta `4405` e aceita contas de perfil **Gestor**. O **Portal do Supervisor** roda na porta `4403` e aceita contas de perfil **Supervisor**. O gestor mantém as abas operacionais e usa **Gestão de acessos** para aprovar ou recusar solicitações de supervisor e revogar acessos. Na aba **Motoristas**, aprova cadastros pendentes ou revoga acessos. O supervisor pode enviar o cadastro do motorista para análise.
+
+A remoção desativa a conta e invalida sessões, preservando o histórico. Para remover um motorista com veículo em uso, registre a devolução primeiro. As regras também são verificadas na API.
+
+O administrador pode selecionar o perfil **Gestor** na conta de um supervisor que já esteja vinculado ao operador, para manter o acesso ao GPS da frota desse operador. Também pode criar uma conta de gestão pelo comando interativo `php bin/console app:add-user --manager` no Core.
+
+Em implantação remota, configure origens HTTPS distintas em `MANAGER_PWA_ORIGIN` e `SUPERVISOR_PWA_ORIGIN` no Core.
+
 ## Instalação pelo navegador
 
 O Hub e os apps Aluno, Motorista, Supervisor e Paciente têm identidades de instalação próprias, com a marca VEREDAS e abertura em janela independente. Em computador e Android, use a opção **Instalar app** do navegador quando disponível. No iPhone e no iPad, abra no Safari e selecione **Compartilhar → Adicionar à Tela de Início**. Ative **Abrir como App da Web** nas versões que exibem essa opção.
