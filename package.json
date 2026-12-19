@@ -6,7 +6,8 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "docs:check": "node tools/validate-governance-docs.mjs --self-test"
   },
   "prettier": {
     "printWidth": 100,
