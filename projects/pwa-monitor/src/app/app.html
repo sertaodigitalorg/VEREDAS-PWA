@@ -185,6 +185,16 @@
         <h2>Gestão de acessos</h2>
         <button class="secondary-button" type="button" (click)="refreshManagement()" [disabled]="managementBusy()">Atualizar</button>
       </div>
+      <section class="manager-quick-actions" aria-label="Cadastros operacionais">
+        <div>
+          <h3>Cadastros operacionais</h3>
+          <p>Abra a área correspondente para cadastrar e editar os registros.</p>
+        </div>
+        <div class="registration-actions">
+          <button class="primary-button" type="button" (click)="showTab('drivers')">Cadastrar motorista</button>
+          <button class="primary-button" type="button" (click)="showTab('vehicles')">Cadastrar veículo</button>
+        </div>
+      </section>
       <h3>Solicitações de supervisor</h3>
       <p *ngIf="!managementBusy() && !invites().length">Nenhuma solicitação pendente.</p>
       <article class="record-card" *ngFor="let invite of invites()">
