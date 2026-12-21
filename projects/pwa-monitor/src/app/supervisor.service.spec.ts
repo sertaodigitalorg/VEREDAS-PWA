@@ -1,4 +1,4 @@
-import { SupervisorService } from './supervisor.service';
+import { resolveCoreUrl, SupervisorService } from './supervisor.service';
 
 describe('SupervisorService session persistence', () => {
   let service: SupervisorService;
@@ -41,6 +41,19 @@ describe('SupervisorService session persistence', () => {
     const restored = await new SupervisorService().restoreSession();
     expect(restored?.username).toBe('gestor');
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it('uses the public origin outside local development', () => {
+    expect(resolveCoreUrl({
+      hostname: 'veredas.example.org',
+      origin: 'https://veredas.example.org',
+      protocol: 'https:',
+    })).toBe('https://veredas.example.org');
+    expect(resolveCoreUrl({
+      hostname: 'localhost',
+      origin: 'http://localhost:4405',
+      protocol: 'http:',
+    })).toBe('http://localhost:8000');
   });
 
   it('migrates a legacy sessionStorage token without forcing login', async () => {

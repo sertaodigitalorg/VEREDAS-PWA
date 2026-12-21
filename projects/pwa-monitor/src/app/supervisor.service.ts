@@ -1,6 +1,12 @@
 import { Injectable } from '@angular/core';
 
-const CORE_URL = 'http://localhost:8000';
+export function resolveCoreUrl(location: Pick<Location, 'hostname' | 'origin' | 'protocol'>): string {
+  return location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+    ? `${location.protocol}//${location.hostname}:8000`
+    : location.origin;
+}
+
+const CORE_URL = resolveCoreUrl(window.location);
 const SUPERVISOR_API_URL = `${CORE_URL}/api/v1/supervisor`;
 export const SUPERVISOR_LOGIN_LOGO_URL = `${CORE_URL}/pt_BR/supervisor-login/logo`;
 export const IS_MANAGER_PORTAL = document.documentElement.dataset['portal'] === 'manager';
