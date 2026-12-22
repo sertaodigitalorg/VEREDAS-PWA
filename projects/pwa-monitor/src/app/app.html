@@ -143,6 +143,7 @@
     </section>
 
     <section class="panel panel-success" *ngIf="driverSuccess() as message" role="status">{{ message }}</section>
+    <section class="panel panel-success" *ngIf="vehicleSuccess() as message" role="status">{{ message }}</section>
 
     <nav class="section-tabs" aria-label="Seções da área do supervisor">
       <button *ngIf="currentSupervisor.isManager" class="tab-button" type="button"
@@ -194,6 +195,54 @@
           <button class="primary-button" type="button" (click)="showTab('drivers')">Cadastrar motorista</button>
           <button class="primary-button" type="button" (click)="showTab('vehicles')">Cadastrar veículo</button>
         </div>
+      </section>
+      <section aria-labelledby="management-drivers-heading">
+        <div class="panel-heading">
+          <div>
+            <h3 id="management-drivers-heading">Motoristas cadastrados</h3>
+            <p>{{ drivers().length }} motorista(s) cadastrado(s)</p>
+          </div>
+          <button class="secondary-button" type="button" (click)="showTab('drivers')">Gerenciar motoristas</button>
+        </div>
+        <div class="record-list" *ngIf="drivers().length > 0; else noManagedDrivers">
+          <article class="record-card" *ngFor="let item of drivers()">
+            <div>
+              <strong>{{ item.fullName }}</strong>
+              <small>Usuário: {{ item.username }}</small>
+              <small>Veículo atual: {{ item.currentVehicle?.plate || 'não informado' }}</small>
+            </div>
+            <span class="record-status" [class.driver-active]="item.status === 'Ativo'" [class.driver-inactive]="item.status !== 'Ativo'">
+              {{ item.status }} · {{ item.isOnline ? 'Online' : 'Offline' }}
+            </span>
+          </article>
+        </div>
+        <ng-template #noManagedDrivers>
+          <p class="empty-state">Nenhum motorista cadastrado.</p>
+        </ng-template>
+      </section>
+      <section aria-labelledby="management-vehicles-heading">
+        <div class="panel-heading">
+          <div>
+            <h3 id="management-vehicles-heading">Veículos cadastrados</h3>
+            <p>{{ vehicles().length }} veículo(s) cadastrado(s)</p>
+          </div>
+          <button class="secondary-button" type="button" (click)="showTab('vehicles')">Gerenciar veículos</button>
+        </div>
+        <div class="record-list" *ngIf="vehicles().length > 0; else noManagedVehicles">
+          <article class="record-card" *ngFor="let item of vehicles()">
+            <div>
+              <strong>{{ item.prefix ? item.prefix + ' · ' : '' }}{{ item.plate }}</strong>
+              <small>
+                {{ item.model }} · {{ item.capacity }} lugares
+                <span *ngIf="item.accessible">· Acessível</span>
+              </small>
+            </div>
+            <span class="record-status">{{ item.operationalStatus }}</span>
+          </article>
+        </div>
+        <ng-template #noManagedVehicles>
+          <p class="empty-state">Nenhum veículo cadastrado.</p>
+        </ng-template>
       </section>
       <h3>Solicitações de supervisor</h3>
       <p *ngIf="!managementBusy() && !invites().length">Nenhuma solicitação pendente.</p>
@@ -492,8 +541,6 @@
           <p class="empty-state">Nenhum veículo registrado.</p>
         </ng-template>
       </section>
-
-      <section class="panel panel-success" *ngIf="vehicleSuccess() as message" role="status">{{ message }}</section>
 
       <dialog #vehicleDialog class="panel registration-dialog" aria-labelledby="vehicle-dialog-title" (cancel)="loading() && $event.preventDefault()">
         <form class="auth-form" (ngSubmit)="createVehicle(vehicleDialog)">
