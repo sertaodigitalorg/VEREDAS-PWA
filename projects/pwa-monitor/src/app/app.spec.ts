@@ -20,8 +20,28 @@ describe('Manager operational shortcuts', () => {
       username: 'gestor',
       isManager: true,
     });
-    service.listDrivers.and.resolveTo([]);
-    service.listVehicles.and.resolveTo([]);
+    service.listDrivers.and.resolveTo([
+      {
+        id: 10,
+        fullName: 'Maria Motorista',
+        username: 'maria.motorista',
+        status: 'Ativo',
+        isOnline: true,
+        latestChecklist: null,
+        currentVehicle: null,
+      },
+    ]);
+    service.listVehicles.and.resolveTo([
+      {
+        id: 20,
+        plate: 'ABC1D23',
+        prefix: 'V-01',
+        model: 'Van',
+        capacity: 12,
+        accessible: true,
+        operationalStatus: 'Ativo',
+      },
+    ]);
     service.loadManagement.and.resolveTo({ invites: [], supervisors: [] });
 
     await TestBed.configureTestingModule({
@@ -52,6 +72,17 @@ describe('Manager operational shortcuts', () => {
     fixture.detectChanges();
 
     expect(element.querySelector('[aria-labelledby="driver-dialog-title"]')).not.toBeNull();
+  });
+
+  it('shows registered drivers and vehicles in the management tab', () => {
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.textContent).toContain('Motoristas cadastrados');
+    expect(element.textContent).toContain('Maria Motorista');
+    expect(element.textContent).toContain('maria.motorista');
+    expect(element.textContent).toContain('Veículos cadastrados');
+    expect(element.textContent).toContain('V-01 · ABC1D23');
+    expect(element.textContent).toContain('Van · 12 lugares');
   });
 });
 
