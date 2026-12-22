@@ -475,6 +475,10 @@ export class App implements OnDestroy, OnInit {
   }
 
   private async loadSupervisorArea(): Promise<void> {
+    if (this.supervisor()?.isManager && this.activeTab() === 'monitor') {
+      this.activeTab.set('management');
+      void this.refreshManagement();
+    }
     await Promise.all([this.loadContext(), this.loadOperationalData()]);
     this.startPresenceRefresh();
   }

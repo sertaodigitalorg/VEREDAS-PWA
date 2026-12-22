@@ -1,10 +1,16 @@
 import { Injectable } from '@angular/core';
 
-const CORE_URL = 'http://localhost:8000';
+export function resolveCoreUrl(location: Pick<Location, 'hostname' | 'origin' | 'protocol'>): string {
+  return location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+    ? `${location.protocol}//${location.hostname}:8000`
+    : location.origin;
+}
+
+const CORE_URL = resolveCoreUrl(window.location);
 const SUPERVISOR_API_URL = `${CORE_URL}/api/v1/supervisor`;
 export const SUPERVISOR_LOGIN_LOGO_URL = `${CORE_URL}/pt_BR/supervisor-login/logo`;
 export const IS_MANAGER_PORTAL = document.documentElement.dataset['portal'] === 'manager';
-const TOKEN_STORAGE_KEY = IS_MANAGER_PORTAL ? 'veredas-manager-token' : 'veredas-supervisor-token';
+const LEGACY_TOKEN_STORAGE_KEYS = ['veredas-manager-token', 'veredas-supervisor-token'];
 
 export interface SupervisorIdentity {
   isManager?: boolean;
@@ -157,12 +163,12 @@ export class SupervisorService {
       throw new Error('A resposta de autenticacao do Core esta incompleta.');
     }
 
-    sessionStorage.setItem(TOKEN_STORAGE_KEY, payload.accessToken);
+    this.storeToken(payload.accessToken);
     return payload.supervisor;
   }
 
   async restoreSession(): Promise<SupervisorIdentity | null> {
-    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = this.readStoredToken();
     if (!token) {
       return null;
     }
@@ -172,7 +178,7 @@ export class SupervisorService {
     });
 
     if (response.status === 401) {
-      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      this.clearStoredToken();
       return null;
     }
 
@@ -189,8 +195,9 @@ export class SupervisorService {
   }
 
   async logout(): Promise<void> {
-    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = this.readStoredToken();
     if (!token) {
+      this.clearStoredToken();
       return;
     }
 
@@ -204,7 +211,7 @@ export class SupervisorService {
         throw new Error('Nao foi possivel encerrar a sessao no Core.');
       }
     } finally {
-      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      this.clearStoredToken();
     }
   }
 
@@ -368,12 +375,45 @@ export class SupervisorService {
   }
 
   private getToken(): string {
-    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = this.readStoredToken();
     if (!token) {
       throw new Error('Entre novamente para acessar os dados operacionais.');
     }
 
     return token;
+  }
+
+  private readStoredToken(): string | null {
+    const keys = [this.tokenStorageKey(), ...LEGACY_TOKEN_STORAGE_KEYS];
+    for (const key of new Set(keys)) {
+      const token = localStorage.getItem(key) ?? sessionStorage.getItem(key);
+      if (token) {
+        if (!localStorage.getItem(key)) {
+          localStorage.setItem(key, token);
+          sessionStorage.removeItem(key);
+        }
+        return token;
+      }
+    }
+    return null;
+  }
+
+  private storeToken(token: string): void {
+    this.clearStoredToken();
+    localStorage.setItem(this.tokenStorageKey(), token);
+  }
+
+  private clearStoredToken(): void {
+    for (const key of LEGACY_TOKEN_STORAGE_KEYS) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    }
+  }
+
+  private tokenStorageKey(): string {
+    return document.documentElement.dataset['portal'] === 'manager'
+      ? 'veredas-manager-token'
+      : 'veredas-supervisor-token';
   }
 
   private isSupervisor(value: unknown): value is SupervisorIdentity {
