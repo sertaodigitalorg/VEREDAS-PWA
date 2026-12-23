@@ -48,3 +48,14 @@ services:
     restart: unless-stopped
     ports:
       - "${VEREDAS_PWA_PACIENTE_PORT:-4404}:80"
+
+  pwa-gestor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        APP_NAME: pwa-monitor
+        PORTAL_ROLE: manager
+    restart: unless-stopped
+    ports:
+      - "${VEREDAS_PWA_GESTOR_PORT:-4405}:80"
