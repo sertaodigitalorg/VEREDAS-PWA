@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
+import { getCoreAppUrl } from 'pwa-shell';
 
-const CORE_URL = 'http://localhost:8000';
+const CORE_URL = getCoreAppUrl();
 const DRIVER_API_URL = `${CORE_URL}/api/v1/driver`;
 export const DRIVER_LOGIN_LOGO_URL = `${CORE_URL}/pt_BR/driver-login/logo`;
 const DRIVER_AUTH_URL = `${DRIVER_API_URL}/auth`;

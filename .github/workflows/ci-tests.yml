@@ -1,0 +1,66 @@
+name: CI — Build e Testes das PWAs
+
+on:
+  pull_request:
+    branches:
+      - community
+      - integration
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-pwa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Manifestos, Build Angular e Testes
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Validar JSON dos 5 manifestos PWA
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const files = [
+              "projects/hub/public/manifest.webmanifest",
+              "projects/portal-aluno/public/manifest.webmanifest",
+              "projects/pwa-monitor/public/manifest.webmanifest",
+              "projects/pwa-motorista/public/manifest.webmanifest",
+              "projects/pwa-paciente/public/manifest.webmanifest"
+            ];
+            for (const f of files) {
+              const data = JSON.parse(fs.readFileSync(f, "utf8"));
+              if (!data.name || !data.start_url || !Array.isArray(data.icons) || data.icons.length === 0) {
+                throw new Error(`Manifesto incompleto: ${f}`);
+              }
+            }
+            console.log(`Manifestos validados: ${files.length}`);
+          '
+
+      - name: Compilar biblioteca compartilhada e os 5 aplicativos
+        run: |
+          npx ng build pwa-shell
+          npx ng build hub
+          npx ng build portal-aluno
+          npx ng build pwa-monitor
+          npx ng build pwa-motorista
+          npx ng build pwa-paciente
+
+      - name: Executar testes unitários headless (ChromeHeadless)
+        run: npx ng test pwa-shell --watch=false --browsers=ChromeHeadless

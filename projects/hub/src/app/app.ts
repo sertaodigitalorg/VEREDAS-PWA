@@ -1,6 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, signal } from '@angular/core';
-import { HubStatus, fetchHubStatus, getRoleAppUrl, getRoleLabel } from 'pwa-shell';
+import {
+  HubStatus,
+  fetchHubStatus,
+  getManagerAppUrl,
+  getRoleAppUrl,
+  getRoleLabel,
+} from 'pwa-shell';
 
 @Component({
   selector: 'app-root',
@@ -15,6 +21,7 @@ export class App implements OnInit {
 
   protected readonly roleLabel = getRoleLabel;
   protected readonly appUrl = getRoleAppUrl;
+  protected readonly managerUrl = getManagerAppUrl();
 
   async ngOnInit(): Promise<void> {
     try {

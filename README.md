@@ -2,7 +2,8 @@
 
 Repositorio dedicado aos canais web/PWA do ecossistema VEREDAS.
 
-[Governança de contribuições](docs/governanca-contribuicoes.md)
+- [Governança de contribuições](docs/governanca-contribuicoes.md)
+- [Auditoria de dependências PWA](docs/auditoria-dependencias-pwa.md)
 
 ## Aplicacoes
 
@@ -88,6 +89,19 @@ A remoção desativa a conta e invalida sessões, preservando o histórico. Para
 O administrador pode selecionar o perfil **Gestor** na conta de um supervisor que já esteja vinculado ao operador, para manter o acesso ao GPS da frota desse operador. Também pode criar uma conta de gestão pelo comando interativo `php bin/console app:add-user --manager` no Core.
 
 Em implantação remota, configure origens HTTPS distintas em `MANAGER_PWA_ORIGIN` e `SUPERVISOR_PWA_ORIGIN` no Core.
+
+## Publicação sob a mesma origem
+
+Em ambientes HTTPS que publicam os canais sob prefixos da origem do Core, construa cada imagem com o `BASE_HREF` correspondente. Por exemplo:
+
+```bash
+docker build --build-arg APP_NAME=portal-aluno --build-arg BASE_HREF=/canais/aluno/ .
+docker build --build-arg APP_NAME=pwa-motorista --build-arg BASE_HREF=/canais/motorista/ .
+docker build --build-arg APP_NAME=pwa-monitor --build-arg BASE_HREF=/canais/supervisor/ .
+docker build --build-arg APP_NAME=pwa-monitor --build-arg PORTAL_ROLE=manager --build-arg BASE_HREF=/canais/gestor/ .
+```
+
+Fora das portas locais documentadas, os clientes usam a origem atual para a API do Core. O proxy deve remover somente o prefixo `/canais/<canal>/` ao encaminhar para o Nginx da respectiva imagem. Configure os destinos públicos do Hub com esses caminhos e mantenha as origens de autenticação do Core iguais à origem HTTPS, sem incluir o caminho.
 
 ## Instalação pelo navegador
 
