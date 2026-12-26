@@ -1,69 +1,81 @@
 # Auditoria de dependências PWA
 
-Issue: [VEREDAS #8](https://github.com/sertaodigitalorg/VEREDAS/issues/8). Situação: proposta para revisão; não autoriza merge ou publicação.
+Issue: [VEREDAS #8](https://github.com/sertaodigitalorg/VEREDAS/issues/8). Situação: candidata para revisão e merge manual; não autoriza merge, promoção ou publicação.
 
 ## Escopo e método
 
-Auditoria em 14/12/2026 com Node 20.20.2 e npm 10.8.2, comparando o lockfile de `community` (`f82a22736396f8311d212da72e6681e15e979d2d`) com o lockfile desta proposta. Foram executados `npm audit --json` e `npm audit --omit=dev --json`; os números são pacotes sinalizados pelo npm, não a quantidade de vulnerabilidades únicas. A base consultada pode mudar ao longo do tempo.
+Auditoria revalidada em 25/12/2026 com npm 11.16.0. A baseline é `origin/community` em `9bf1b59212baf998db08d485cadca2f3ea9707b6`; a proposta mantém Angular 20.3 e incorpora a baseline antes de reconciliar o lockfile. Foram executados `npm audit --json` e `npm audit --omit=dev --json` nos dois lockfiles. Os números representam pacotes sinalizados pelo npm, não advisories únicos, e podem mudar conforme a base do registro.
 
-O recorte `--omit=dev` separa as dependências classificadas como não-dev no grafo npm: não demonstra o conteúdo efetivamente entregue pelo bundler, nem a ausência de riscos no processo de build ou na aplicação. A classificação e a ausência de achados não substituem análise de explorabilidade.
+O recorte `--omit=dev` não comprova ausência de riscos no processo de instalação ou build. Ele apenas mostra que os achados restantes estão no grafo de desenvolvimento da resolução npm. A análise de risco abaixo considera também o Dockerfile de publicação.
 
-| Recorte | Antes | Proposta |
+| Recorte | `community` | Candidata | Variação |
+| --- | ---: | ---: | ---: |
+| Grafo completo | 54: 2 baixas, 16 moderadas, 31 altas, 5 críticas | 19: 12 moderadas, 5 altas, 2 críticas | -35 pacotes |
+| `--omit=dev` | 6: 2 moderadas, 4 altas | 0 | -6 pacotes |
+
+## Dependências atualizadas
+
+Não foram usadas atualizações major, `--force` ou `--legacy-peer-deps`.
+
+| Grupo | `community` resolvida | Candidata resolvida |
 | --- | --- | --- |
-| Grafo completo | 53: 2 baixas, 21 moderadas, 26 altas, 4 críticas | 19: 18 moderadas, 1 alta, 0 críticas |
-| `--omit=dev` | 6: 2 moderadas, 4 altas | 0 |
+| Angular runtime (`common`, `compiler`, `core`, `forms`, `platform-browser`, `router`) | 20.3.23 | 20.3.36 |
+| `@angular/compiler-cli` | 20.3.23 | 20.3.36 |
+| `@angular/build` e `@angular/cli` | 20.3.26 | 20.3.43 |
+| `ng-packagr` | 20.3.2 | 20.3.2 |
+| TypeScript | 5.9.3 | 5.9.3 |
 
-O manifesto eleva os mínimos Angular runtime e compiler-cli para `^20.3.36` e build/CLI para `^20.3.43`. O lockfile foi resolvido novamente sem `--force` ou `--legacy-peer-deps`. `npm audit fix --package-lock-only` não eliminou os 19 achados restantes; algumas sugestões do npm envolvem downgrade maior incompatível e outras não oferecem correção. Não foi aplicado `npm audit fix --force`.
+`npm install --package-lock-only --no-audit --no-fund` confirmou que o lockfile já contém as versões máximas compatíveis com os ranges declarados nesta candidata.
 
-## Resultado por pacote
+## Riscos residuais
 
-Os seguintes pacotes sinalizados na baseline não aparecem na auditoria completa da proposta. A severidade entre parênteses é a da baseline:
+Os 19 pacotes sinalizados estão apenas no grafo de desenvolvimento:
 
-- **Crítica:** `cross-spawn`, `piscina`, `proxy-addr`.
-- **Alta:** `@angular/common`, `@angular/compiler`, `@angular/core`, `@angular/router`, `@modelcontextprotocol/sdk`, `body-parser`, `brace-expansion`, `browserslist`, `engine.io`, `fast-uri`, `follow-redirects`, `hono`, `immutable`, `ip-address`, `nanoid`, `postcss`, `socket.io-adapter`, `socket.io-parser`, `source-map-js`, `undici`, `vite`, `ws`, `zod`.
-- **Moderada:** `@angular/compiler-cli`, `@angular/forms`, `@angular/platform-browser`, `@hono/node-server`, `baseline-browser-mapping`, `qs`.
-- **Baixa:** `@babel/core`, `esbuild`.
+| Severidade | Pacotes |
+| --- | --- |
+| Crítica | `@angular/build`, `vite` |
+| Alta | `beasties`, `css-select`, `domutils`, `htmlparser2`, `tar` |
+| Moderada | `@angular/cli`, `@sigstore/tuf`, `@tufjs/models`, `css-what`, `glob`, `ignore-walk`, `minimatch`, `npm-packlist`, `pacote`, `semver`, `sigstore`, `tuf-js` |
 
-Os 19 pacotes abaixo permanecem sinalizados no grafo completo, mas não no recorte `--omit=dev`. A coluna de causa identifica os advisories diretos ou dependências vulneráveis que propagam o alerta. Para os códigos GHSA, consulte `https://github.com/advisories/<código>`.
+O npm oferece remediação automática para as cadeias de Angular somente com `@angular/build`/`@angular/cli` 22.3.2, uma atualização major fora do escopo autorizado. A vulnerabilidade crítica de `vite 7.3.7` está na ferramenta de desenvolvimento trazida por `@angular/build 20.3.43`; o servidor de desenvolvimento não deve ser exposto à rede não confiável.
 
-| Pacote | Severidade atual | Causa |
-| --- | --- | --- |
-| `@angular/build` | moderada | `beasties`, `karma` |
-| `@angular/cli` | moderada | `pacote` |
-| `@sigstore/tuf` | moderada | `tuf-js` |
-| `@tufjs/models` | moderada | `minimatch` |
-| `beasties` | moderada | `css-select`, `css-what` |
-| `css-select` | moderada | `css-what` |
-| `css-what` | moderada | GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff |
-| `glob` | moderada | GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g, `minimatch` |
-| `ignore-walk` | moderada | `minimatch` |
-| `karma` | moderada | `glob`, `rimraf` |
-| `karma-jasmine` | moderada | `karma` |
-| `karma-jasmine-html-reporter` | moderada | `karma`, `karma-jasmine` |
-| `minimatch` | moderada | GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4 |
-| `npm-packlist` | moderada | `ignore-walk` |
-| `pacote` | moderada | `npm-packlist`, `sigstore` |
-| `rimraf` | moderada | `glob` |
-| `sigstore` | moderada | `@sigstore/tuf` |
-| `tar` | alta | advisories listados abaixo; era crítico na baseline |
-| `tuf-js` | moderada | `@tufjs/models` |
+### Avaliação específica de `tar`
 
-Advisories de `tar` na proposta: GHSA-25mm-r35j-6hgm, GHSA-mhqm-9wj8-w7r4, GHSA-jmj2-9c5q-vw73, GHSA-hqgx-p3r3-2cfg, GHSA-gvrf-jx37-rjv5, GHSA-6wwr-g865-f46r, GHSA-4pf9-5fpx-xmr6, GHSA-3wwj-8j6r-q339, GHSA-98v3-7xjr-fg83, GHSA-wpwg-r92p-fjjh, GHSA-rgjp-p5j7-w36x, GHSA-qv2w-fc3h-pm27, GHSA-p96f-8xj2-g85p, GHSA-mpg7-vg3p-wc3m, GHSA-ffhw-4r4q-5cwv, GHSA-7c32-79xj-j3jp, GHSA-72fp-85cc-g945, GHSA-xm6h-2993-3ch9, GHSA-9hmx-4f52-v64x, GHSA-9239-v992-p74f, GHSA-5qxq-cgm8-6j7r e GHSA-343g-5v7x-x325.
+O lockfile resolve `tar 7.5.24` pelas cadeias `@angular/cli → pacote 21.5.1 → tar` e `@angular/cli → pacote → node-gyp 12.4.0 → tar`. A base de advisories sinaliza travamentos, consumo de recursos e escapes por links/caminhos durante extração de arquivos. A versão corrigida indicada é `tar >= 8.0.2`, mas os consumidores atuais declaram `^7.x`; impor a major por `overrides` violaria a restrição desta entrega e não demonstraria compatibilidade suportada.
 
-**Acompanhamento:** revisar o risco de `tar` e a exposição das ferramentas de build, monitorar correções compatíveis de Angular, Karma e transitivas e repetir a auditoria antes da publicação. O risco residual não foi aceito automaticamente.
+Exposição: instalação e build, não o bundle servido em produção. Mitigações existentes: lockfile com integridades, `npm ci` em builder Docker descartável, imagem final multi-stage sem Node/npm/node_modules e ausência de `tar` no recorte `--omit=dev`. Risco residual: uma dependência ou arquivo de pacote malicioso ainda poderia atingir a etapa de instalação/build. A aceitação desse risco para merge é decisão humana; a correção estrutural deve permanecer em entrega separada de atualização major do toolchain.
 
-## Verificação e limitações
+## Verificações da candidata
 
-- `npm ci --ignore-scripts --no-audit --no-fund` em contêiner descartável, seguido de `ng build <app> --configuration production`: passaram na baseline e na proposta para `hub`, `portal-aluno`, `pwa-motorista`, `pwa-monitor` e `pwa-paciente`. Avisos de orçamento CSS em motorista e monitor já ocorriam na baseline.
-- `ng test pwa-shell --watch=false --browsers=ChromeHeadless`: passou na proposta (1 teste). Chromium foi executado sem sandbox apenas no contêiner descartável, como root; esse teste não substitui testes funcionais.
-- A instalação usada na validação desabilitou scripts; portanto, **não** valida a execução exata do Dockerfile de publicação, que usa `npm ci` sem `--ignore-scripts`.
-- Não houve testes funcionais em dispositivos reais, homologação, merge ou deploy. A revisão arquitetural e os gates citados na issue continuam aplicáveis.
-- Não houve alteração intencional de contratos Core/Edge. A atualização de dependências exige revisão e testes de integração apropriados antes da publicação.
+- **Instalação real:** o Dockerfile de publicação executou `npm ci` com scripts habilitados no estágio `node:20-alpine` em cada build. As seis imagens concluíram com sucesso; não foi usado `--ignore-scripts`.
+- **Builds de produção:** passaram Hub (`/canais/hub/`), Portal Aluno (`/canais/aluno/`), PWA Motorista (`/canais/motorista/`), PWA Supervisor (`/canais/supervisor/`), PWA Paciente (`/canais/paciente/`) e Portal Gestor (`APP_NAME=pwa-monitor`, `PORTAL_ROLE=manager`, `/canais/gestor/`).
+- **Artefatos publicados:** cada `index.html` contém o `base href` esperado; os cinco manifestos têm nome, `start_url`, `scope` e ícones; a imagem Gestor contém `data-portal="manager"`, nome `VEREDAS Gestor` e não contém o marcador de supervisor. A imagem Supervisor preserva `data-portal="supervisor"`.
+- **Mesma origem HTTPS e rotas:** os 3 testes de `pwa-shell` passaram e cobrem portas locais, API pela `location.origin` pública e prefixos de Aluno, Supervisor, Hub e Gestor. A tabela de rotas preserva também Motorista e Paciente.
+- **Testes afetados:** 20 testes ChromeHeadless passaram: `pwa-shell` 3, Hub 2, Portal Aluno 2, Motorista 2, Monitor/Gestor 9 e Paciente 2.
+- **Validação documental:** `npm run docs:check` passou (6 arquivos, casos positivo e negativo). A validação JSON dos 5 manifestos também passou.
+
+Avisos não bloqueantes observados: orçamento CSS excedido em 571 bytes no Motorista e 1,71 kB no Monitor/Gestor; depreciações transitivas de `rimraf 3`, `inflight`, `glob 7/13` e `ng-packagr 20.3.2`. Não foram alteradas as GitHub Actions para Node.js 24.
 
 ## SBOM e reprodução
 
-O [SBOM CycloneDX 1.5](sbom-dependencias-pwa.cdx.json) foi gerado com `npm sbom --sbom-format cyclonedx --package-lock-only` sobre o lockfile proposto e contém 693 componentes.
+O [SBOM CycloneDX 1.5](sbom-dependencias-pwa.cdx.json) foi regenerado a partir do lockfile e contém 638 componentes:
 
-- SHA-256 do `package-lock.json` versionado (LF): `7feb5e1192dbff5f211a09a3487f548bf1823e1bec1fca2192ced5fb36887447`. A cópia auditada em Windows tinha CRLF e hash `3f1b4ff761054b3a7608308dd2528b6c8202639939d3e77b741638d7d799aa45`; a normalização Git altera os bytes, não o conteúdo JSON.
-- SHA-256 do SBOM versionado (LF): `e1a46fd2291f8d70e04677086230ae62cedded7e469c591d0bfc723c7b5e02ca`. Conversões de fim de linha no checkout também alteram os hashes.
-- Repetir com `npm audit --json`, `npm audit --omit=dev --json` e `npm sbom --sbom-format cyclonedx --package-lock-only`; os resultados dependem do estado do registro no momento da consulta.
+```text
+npm sbom --sbom-format cyclonedx --package-lock-only
+```
+
+Hashes SHA-256 do checkout validado:
+
+- `package-lock.json`: `3f1b4ff761054b3a7608308dd2528b6c8202639939d3e77b741638d7d799aa45`;
+- `docs/sbom-dependencias-pwa.cdx.json`: `a9acacc53aab481c96edc2a5bc0f974f3a6e4eee166928c7952955ad0a254fe4`.
+
+Hashes SHA-256 dos blobs preparados para versionamento (LF):
+
+- `package-lock.json`: `7feb5e1192dbff5f211a09a3487f548bf1823e1bec1fca2192ced5fb36887447`;
+- `docs/sbom-dependencias-pwa.cdx.json`: `a9acacc53aab481c96edc2a5bc0f974f3a6e4eee166928c7952955ad0a254fe4`.
+
+A diferença do hash do lockfile no checkout decorre exclusivamente da conversão LF/CRLF configurada no ambiente; o conteúdo JSON é o mesmo.
+
+## Impacto entre camadas
+
+A atualização permanece limitada ao toolchain e às dependências compatíveis, sem alteração intencional de comportamento, API ou contrato Core/PWA/Edge. Não foi identificado impacto funcional percebido pelo usuário nem necessidade de PENDING_SYNC funcional. O PR preserva GOV-04 e o contrato de publicação v4 herdados de `community`.

@@ -2,8 +2,8 @@
 
 Repositorio dedicado aos canais web/PWA do ecossistema VEREDAS.
 
-[Governança de contribuições](docs/governanca-contribuicoes.md)
-| [Auditoria de dependências PWA](docs/auditoria-dependencias-pwa.md)
+- [Governança de contribuições](docs/governanca-contribuicoes.md)
+- [Auditoria de dependências PWA](docs/auditoria-dependencias-pwa.md)
 
 ## Aplicacoes
 
