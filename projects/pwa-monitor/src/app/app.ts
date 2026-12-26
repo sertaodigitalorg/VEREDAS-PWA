@@ -385,6 +385,9 @@ export class App implements OnDestroy, OnInit {
       this.editingDriverId = null;
       dialog.close();
       await this.loadOperationalData();
+      if (this.supervisor()?.isManager) {
+        this.activeTab.set('management');
+      }
     } catch (error) {
       this.registrationError.set(this.errorMessage(error, 'Não foi possível salvar os dados do motorista.'));
     } finally {
@@ -414,6 +417,9 @@ export class App implements OnDestroy, OnInit {
       };
       dialog.close();
       await this.loadOperationalData();
+      if (this.supervisor()?.isManager) {
+        this.activeTab.set('management');
+      }
     } catch (error) {
       this.registrationError.set(this.errorMessage(error, 'Não foi possível cadastrar o veículo.'));
     } finally {
@@ -442,7 +448,10 @@ export class App implements OnDestroy, OnInit {
     this.managementBusy.set(true);
     this.managementError.set('');
     try {
-      const { invites, supervisors } = await this.supervisorService.loadManagement();
+      const [{ invites, supervisors }] = await Promise.all([
+        this.supervisorService.loadManagement(),
+        this.loadOperationalData(),
+      ]);
       this.invites.set(invites);
       this.supervisorRecords.set(supervisors);
     } catch (error) {
@@ -475,6 +484,10 @@ export class App implements OnDestroy, OnInit {
   }
 
   private async loadSupervisorArea(): Promise<void> {
+    if (this.supervisor()?.isManager && this.activeTab() === 'monitor') {
+      this.activeTab.set('management');
+      void this.refreshManagement();
+    }
     await Promise.all([this.loadContext(), this.loadOperationalData()]);
     this.startPresenceRefresh();
   }
