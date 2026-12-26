@@ -6,6 +6,23 @@ const DRIVER_API_URL = `${CORE_URL}/api/v1/driver`;
 export const DRIVER_LOGIN_LOGO_URL = `${CORE_URL}/pt_BR/driver-login/logo`;
 const DRIVER_AUTH_URL = `${DRIVER_API_URL}/auth`;
 const TOKEN_STORAGE_KEY = 'veredas-motorista-token';
+const DEVICE_MODE_STORAGE_KEY = 'veredas-motorista-device-mode';
+const DEDICATED_PLATE_STORAGE_KEY = 'veredas-motorista-dedicated-plate';
+
+export type DriverDeviceMode = 'individual' | 'dedicated';
+
+export interface DedicatedDeviceConfig {
+  mode: DriverDeviceMode;
+  boundVehiclePlate: string | null;
+}
+
+export function normalizeVehiclePlate(plate: string | null | undefined): string | null {
+  if (!plate) {
+    return null;
+  }
+  const clean = plate.trim().replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return clean.length > 0 ? clean : null;
+}
 
 export type ChecklistPhotoKey = 'trunk' | 'hood' | 'rightSide' | 'leftSide' | 'front' | 'odometer' | 'selfie';
 
@@ -104,12 +121,61 @@ export class DriverAuthService {
       throw new Error('A resposta de autenticacao do Core esta incompleta.');
     }
 
-    sessionStorage.setItem(TOKEN_STORAGE_KEY, payload.accessToken);
+    this.storeToken(payload.accessToken);
     return payload.driver;
   }
 
+  getDeviceConfig(search: string = window.location.search): DedicatedDeviceConfig {
+    const params = new URLSearchParams(search);
+    const queryMode = params.get('mode');
+    const queryPlate = normalizeVehiclePlate(params.get('plate'));
+
+    if (queryMode === 'dedicated') {
+      return this.configureDeviceMode('dedicated', queryPlate ?? normalizeVehiclePlate(localStorage.getItem(DEDICATED_PLATE_STORAGE_KEY)));
+    }
+    if (queryMode === 'individual') {
+      return this.configureDeviceMode('individual', null);
+    }
+
+    const storedMode: DriverDeviceMode =
+      localStorage.getItem(DEVICE_MODE_STORAGE_KEY) === 'dedicated' ? 'dedicated' : 'individual';
+    const boundVehiclePlate =
+      storedMode === 'dedicated' ? normalizeVehiclePlate(localStorage.getItem(DEDICATED_PLATE_STORAGE_KEY)) : null;
+
+    return { mode: storedMode, boundVehiclePlate };
+  }
+
+  configureDeviceMode(mode: DriverDeviceMode, boundVehiclePlate?: string | null): DedicatedDeviceConfig {
+    const normalizedPlate = mode === 'dedicated' ? normalizeVehiclePlate(boundVehiclePlate) : null;
+    localStorage.setItem(DEVICE_MODE_STORAGE_KEY, mode);
+    if (normalizedPlate) {
+      localStorage.setItem(DEDICATED_PLATE_STORAGE_KEY, normalizedPlate);
+    } else {
+      localStorage.removeItem(DEDICATED_PLATE_STORAGE_KEY);
+    }
+
+    if (mode === 'dedicated') {
+      // Dedicated vehicle devices must never keep persistent driver sessions in localStorage
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+
+    return { mode, boundVehiclePlate: normalizedPlate };
+  }
+
+  resolveBoundVehicle(
+    vehicles: DriverVehicleOption[],
+    boundVehiclePlate: string | null,
+  ): DriverVehicleOption | null {
+    const target = normalizeVehiclePlate(boundVehiclePlate);
+    if (!target) {
+      return null;
+    }
+
+    return vehicles.find((vehicle) => normalizeVehiclePlate(vehicle.plate) === target) ?? null;
+  }
+
   async restoreSession(): Promise<DriverIdentity | null> {
-    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = this.readStoredToken();
     if (!token) {
       return null;
     }
@@ -119,7 +185,7 @@ export class DriverAuthService {
     });
 
     if (response.status === 401) {
-      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      this.clearStoredToken();
       return null;
     }
 
@@ -138,10 +204,7 @@ export class DriverAuthService {
   }
 
   async loadVehicles(): Promise<DriverVehicleOption[]> {
-    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
-    if (!token) {
-      throw new Error('Sessao do motorista nao encontrada. Entre novamente.');
-    }
+    const token = this.getToken();
 
     const response = await fetch(`${DRIVER_AUTH_URL}/vehicles`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -165,10 +228,7 @@ export class DriverAuthService {
   }
 
   async assignVehicle(vehicleId: number | null): Promise<DriverVehicle | null> {
-    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
-    if (!token) {
-      throw new Error('Sessao do motorista nao encontrada. Entre novamente.');
-    }
+    const token = this.getToken();
 
     const response = await fetch(`${DRIVER_AUTH_URL}/vehicle`, {
       method: 'POST',
@@ -254,8 +314,9 @@ export class DriverAuthService {
   }
 
   async logout(): Promise<void> {
-    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = this.readStoredToken();
     if (!token) {
+      this.clearStoredToken();
       return;
     }
 
@@ -269,7 +330,7 @@ export class DriverAuthService {
         throw new Error('Nao foi possivel encerrar a sessao no Core.');
       }
     } finally {
-      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      this.clearStoredToken();
     }
   }
 
@@ -304,12 +365,47 @@ export class DriverAuthService {
   }
 
   private getToken(): string {
-    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = this.readStoredToken();
     if (!token) {
       throw new Error('Sessao do motorista nao encontrada. Entre novamente.');
     }
 
     return token;
+  }
+
+  private storeToken(token: string): void {
+    this.clearStoredToken();
+    if (localStorage.getItem(DEVICE_MODE_STORAGE_KEY) === 'dedicated') {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+      return;
+    }
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  }
+
+  private readStoredToken(): string | null {
+    if (localStorage.getItem(DEVICE_MODE_STORAGE_KEY) === 'dedicated') {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      return sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    }
+
+    const persistent = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (persistent) {
+      return persistent;
+    }
+
+    const legacy = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (legacy) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, legacy);
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      return legacy;
+    }
+
+    return null;
+  }
+
+  private clearStoredToken(): void {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   }
 
   private isDriverIdentity(value: unknown): value is DriverIdentity {
