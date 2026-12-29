@@ -26,7 +26,7 @@
         <h2>{{ roleLabel(item.role) }}</h2>
         <p>{{ item.description }}</p>
         <div class="actions">
-          <a [href]="appUrl(item.role)" target="_blank" rel="noreferrer">Abrir app</a>
+          <a *ngIf="appUrl(item.role) as url" [href]="url" target="_blank" rel="noreferrer">Abrir app</a>
           <a [href]="item.webContext" target="_blank" rel="noreferrer" class="secondary">Contexto web</a>
         </div>
       </article>
