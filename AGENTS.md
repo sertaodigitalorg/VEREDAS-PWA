@@ -9,6 +9,8 @@
 
 ## Escopo local
 
+Antes de consultar ou atualizar a memória de desenvolvimento, leia [MEMORY.md](MEMORY.md). Mantenha o conteúdo de `.memory/` exclusivamente local.
+
 PWA: Angular e aplicações por perfil. Leia README, Makefile, projetos e biblioteca pwa-shell. Preserve contratos Core/Edge; valide permissões, captura de foto/GPS, armazenamento local e conflitos offline em dispositivos reais.
 
 ## Fluxo de trabalho
