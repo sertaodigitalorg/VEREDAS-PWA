@@ -49,6 +49,15 @@ const ROLE_PATH_MAP: Record<PwaRole, string> = {
   paciente: '/canais/paciente/',
 };
 
+const PUBLISHED_PUBLIC_ROLES = new Set<PwaRole>(['aluno', 'motorista', 'monitor']);
+
+export function isRoleChannelAvailable(
+  role: PwaRole,
+  location: BrowserLocation = window.location,
+): boolean {
+  return isLocalPwaDevelopment(location) || PUBLISHED_PUBLIC_ROLES.has(role);
+}
+
 async function fetchJson<T>(url: string, timeoutMs = 3000): Promise<T> {
   const controller = new AbortController();
   const timeoutHandle = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -86,7 +95,10 @@ function normalizeActions(actions: string[] | undefined, role: PwaRole): string[
   return ['Validar presenca', 'Registrar ocorrencia', 'Verificar alertas', 'Confirmar desembarque'];
 }
 
-export async function fetchHubStatus(endpoints?: Partial<ResolverEndpoints>): Promise<HubStatus> {
+export async function fetchHubStatus(
+  endpoints?: Partial<ResolverEndpoints>,
+  location: BrowserLocation = window.location,
+): Promise<HubStatus> {
   const cfg: ResolverEndpoints = { ...DEFAULT_ENDPOINTS, ...endpoints };
 
   let edgeAvailable = false;
@@ -140,6 +152,8 @@ export async function fetchHubStatus(endpoints?: Partial<ResolverEndpoints>): Pr
       },
     ];
   }
+
+  items = items.filter((item) => isRoleChannelAvailable(item.role, location));
 
   return {
     edgeAvailable,
@@ -196,13 +210,17 @@ export function getRoleAppUrl(role: PwaRole, location: BrowserLocation = window.
     return `http://localhost:${ROLE_PORT_MAP[role]}`;
   }
 
+  if (!isRoleChannelAvailable(role, location)) {
+    return '';
+  }
+
   return new URL(ROLE_PATH_MAP[role], location.origin).toString();
 }
 
 export function getHubAppUrl(location: BrowserLocation = window.location): string {
   return isLocalPwaDevelopment(location)
     ? 'http://localhost:4400'
-    : new URL('/canais/hub/', location.origin).toString();
+    : new URL('/pt_BR/modules', location.origin).toString();
 }
 
 export function getManagerAppUrl(location: BrowserLocation = window.location): string {
